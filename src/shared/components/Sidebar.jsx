@@ -1,0 +1,138 @@
+import { NavLink, useNavigate } from 'react-router-dom';
+import {
+  LayoutDashboard,
+  TrendingUp,
+  Star,
+  ArrowLeftRight,
+  ClipboardList,
+  CreditCard,
+  BellRing,
+  Bell,
+  User,
+  FileText,
+  HelpCircle,
+  Crown,
+  Headphones,
+  ShieldCheck,
+  Sliders,
+  Ticket,
+  Activity,
+  ChevronRight,
+  LogOut,
+} from 'lucide-react';
+import { useApp } from '../context/AppContext';
+
+export default function Sidebar() {
+  const { currentUser, logout, unreadCount } = useApp();
+  const navigate = useNavigate();
+  const role = currentUser ? currentUser.role : 'customer';
+
+  const customerLinks = [
+    { to: '/', label: 'Dashboard', icon: LayoutDashboard },
+    { to: '/currencies', label: 'Currency Monitoring', icon: TrendingUp },
+    { to: '/watchlist', label: 'My Watchlist', icon: Star },
+    { to: '/exchange', label: 'Exchange Enquiry', icon: ArrowLeftRight },
+    { to: '/my-requests', label: 'My Enquiries', icon: ClipboardList },
+    { to: '/subscriptions', label: 'Subscriptions', icon: CreditCard },
+    { to: '/alerts', label: 'Target-Rate Alerts', icon: BellRing },
+    { to: '/notifications', label: 'Notifications', icon: Bell, badge: unreadCount },
+    { to: '/profile', label: 'Profile & KYC Vault', icon: User },
+    { to: '/support', label: 'Help & Support', icon: HelpCircle },
+  ];
+
+  const employeeLinks = [
+    { to: '/', label: 'Staff Dashboard', icon: LayoutDashboard },
+    { to: '/employee/enquiries', label: 'Assigned Enquiries', icon: ClipboardList },
+    { to: '/alerts', label: 'Triggered Alerts', icon: BellRing },
+    { to: '/employee/tickets', label: 'Support Tickets', icon: Ticket },
+    { to: '/notifications', label: 'Notifications', icon: Bell, badge: unreadCount },
+  ];
+
+  const adminLinks = [
+    { to: '/', label: 'Admin Dashboard', icon: LayoutDashboard },
+    { to: '/admin/charges', label: 'Service Charges', icon: Sliders },
+    { to: '/admin/plans', label: 'Subscription Plans', icon: CreditCard },
+    { to: '/admin/alerts', label: 'Alert Monitoring', icon: BellRing },
+    { to: '/admin/kyc', label: 'Users & KYC Review', icon: FileText },
+    { to: '/admin/logs', label: 'Security & Logs', icon: Activity },
+  ];
+
+  const links =
+    role === 'admin' ? adminLinks : role === 'employee' ? employeeLinks : customerLinks;
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
+
+  return (
+    <aside className="sidebar">
+      <div className="brand-box">
+        <div className="brand-logo">ZF</div>
+        <div>
+          <div className="brand-title">Zion Forex</div>
+          <div className="brand-sub">Exchange Smarter</div>
+        </div>
+      </div>
+
+      <nav className="nav-list">
+        {links.map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === '/'}
+              className={({ isActive }) => 'nav-item ' + (isActive ? 'active' : '')}
+            >
+              <span className="nav-item-left">
+                <Icon size={17} />
+                {item.label}
+              </span>
+              {item.badge > 0 && <span className="nav-badge">{item.badge}</span>}
+            </NavLink>
+          );
+        })}
+      </nav>
+
+      {role === 'customer' && (
+        <>
+          <div className="premium-box">
+            <Crown size={22} color="#fbbf24" />
+            <h4>Go Premium!</h4>
+            <p>Get up to 15% off service charges, priority support & more rate alerts.</p>
+            <NavLink to="/subscriptions" className="btn-gold">
+              View Plans →
+            </NavLink>
+          </div>
+
+          <NavLink to="/support" className="help-mini">
+            <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+              <Headphones size={16} color="#93c5fd" />
+              <span>
+                <strong style={{ display: 'block', fontSize: 12.5 }}>Need Help?</strong>
+                <span style={{ fontSize: 11, color: '#94a3b8' }}>Contact Support</span>
+              </span>
+            </span>
+            <ChevronRight size={15} />
+          </NavLink>
+        </>
+      )}
+
+      {role !== 'customer' && (
+        <div className="help-mini" style={{ marginTop: 18 }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ShieldCheck size={16} color="#4ade80" />
+            <span style={{ fontSize: 11.5 }}>
+              {role === 'admin' ? 'Admin Access · 2FA' : 'Employee Access · 2FA'}
+            </span>
+          </span>
+        </div>
+      )}
+
+      <button className="logout-btn" onClick={handleLogout}>
+        <LogOut size={16} /> Log Out
+      </button>
+    </aside>
+  );
+}

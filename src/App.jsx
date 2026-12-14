@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AppProvider, useApp } from "./shared/context/AppContext";
 import Layout from "./shared/components/Layout";
+import { isModuleEnabled } from "./shared/moduleFlags";
 import AuthPage from "./pages/AuthPage";
 import RoleHome from "./pages/RoleHome";
 import CurrenciesPage from "./pages/CurrenciesPage";
@@ -36,22 +37,54 @@ export default function App() {
           <Route path="/login" element={<PublicOnlyRoute><AuthPage /></PublicOnlyRoute>} />
           <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
             <Route path="/" element={<RoleHome />} />
-            <Route path="/currencies" element={<CurrenciesPage />} />
-            <Route path="/watchlist" element={<WatchlistPage />} />
-            <Route path="/exchange" element={<ExchangePage />} />
-            <Route path="/my-requests" element={<MyRequestsPage />} />
-            <Route path="/subscriptions" element={<SubscriptionsPage />} />
-            <Route path="/alerts" element={<AlertsPage />} />
-            <Route path="/notifications" element={<NotificationsPage />} />
-            <Route path="/profile" element={<ProfilePage />} />
-            <Route path="/support" element={<SupportPage />} />
-            <Route path="/employee/enquiries" element={<EmployeeEnquiriesPage />} />
-            <Route path="/employee/tickets" element={<SupportPage />} />
-            <Route path="/admin/charges" element={<AdminChargesPage />} />
-            <Route path="/admin/plans" element={<AdminPlansPage />} />
-            <Route path="/admin/alerts" element={<AlertsPage />} />
-            <Route path="/admin/kyc" element={<AdminKycPage />} />
-            <Route path="/admin/logs" element={<AdminLogsPage />} />
+            {isModuleEnabled("currencies") && (
+              <Route path="/currencies" element={<CurrenciesPage />} />
+            )}
+            {isModuleEnabled("watchlist") && (
+              <Route path="/watchlist" element={<WatchlistPage />} />
+            )}
+            {isModuleEnabled("exchange") && (
+              <Route path="/exchange" element={<ExchangePage />} />
+            )}
+            {isModuleEnabled("my-requests", "enquiries") && (
+              <Route path="/my-requests" element={<MyRequestsPage />} />
+            )}
+            {isModuleEnabled("subscriptions") && (
+              <Route path="/subscriptions" element={<SubscriptionsPage />} />
+            )}
+            {isModuleEnabled("alerts") && (
+              <Route path="/alerts" element={<AlertsPage />} />
+            )}
+            {isModuleEnabled("notifications") && (
+              <Route path="/notifications" element={<NotificationsPage />} />
+            )}
+            {isModuleEnabled("profile", "kyc") && (
+              <Route path="/profile" element={<ProfilePage />} />
+            )}
+            {isModuleEnabled("support") && (
+              <Route path="/support" element={<SupportPage />} />
+            )}
+            {isModuleEnabled("enquiries", "my-requests", "exchange") && (
+              <Route path="/employee/enquiries" element={<EmployeeEnquiriesPage />} />
+            )}
+            {isModuleEnabled("support", "tickets") && (
+              <Route path="/employee/tickets" element={<SupportPage />} />
+            )}
+            {isModuleEnabled("charges") && (
+              <Route path="/admin/charges" element={<AdminChargesPage />} />
+            )}
+            {isModuleEnabled("subscriptions", "plans") && (
+              <Route path="/admin/plans" element={<AdminPlansPage />} />
+            )}
+            {isModuleEnabled("alerts") && (
+              <Route path="/admin/alerts" element={<AlertsPage />} />
+            )}
+            {isModuleEnabled("kyc", "profile") && (
+              <Route path="/admin/kyc" element={<AdminKycPage />} />
+            )}
+            {isModuleEnabled("logs") && (
+              <Route path="/admin/logs" element={<AdminLogsPage />} />
+            )}
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

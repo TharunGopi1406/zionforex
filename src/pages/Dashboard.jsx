@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   TrendingUp,
@@ -11,6 +11,7 @@ import {
   Star,
   PhoneCall,
   BarChart3,
+  RefreshCw,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -23,11 +24,14 @@ import {
 } from 'recharts';
 import { useApp } from '../shared/context/AppContext';
 import { PERFORMANCE_HISTORY } from '../shared/data/mockData';
+import { api } from '../shared/services/api';
 
 export default function Dashboard() {
   const {
     currentUser,
     currencies,
+    liveMeta,
+    refreshLiveRates,
     watchlist,
     toggleWatchlist,
     plans,
@@ -41,11 +45,44 @@ export default function Dashboard() {
   } = useApp();
 
   const [timeframe, setTimeframe] = useState('24h');
+  const [chartData, setChartData] = useState(PERFORMANCE_HISTORY['24h']);
+  const [chartLoading, setChartLoading] = useState(false);
+  const [chartSource, setChartSource] = useState('Demo Cache');
   const [calcTab, setCalcTab] = useState('quick');
   const [fromCurrency, setFromCurrency] = useState('USD');
   const [toCurrency, setToCurrency] = useState('INR');
   const [amount, setAmount] = useState(1000);
   const [phoneInput, setPhoneInput] = useState(currentUser.phone);
+
+  useEffect(() => {
+    let cancelled = false;
+    setChartLoading(true);
+
+    api
+      .getHistoricalRates(timeframe)
+      .then((res) => {
+        if (cancelled) return;
+        if (res?.points?.length) {
+          setChartData(res.points);
+          setChartSource(res.fallback ? 'Offline Fallback' : 'Live · Frankfurter');
+        } else {
+          setChartData(PERFORMANCE_HISTORY[timeframe]);
+          setChartSource('Demo Cache');
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setChartData(PERFORMANCE_HISTORY[timeframe]);
+        setChartSource('Demo Cache');
+      })
+      .finally(() => {
+        if (!cancelled) setChartLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [timeframe]);
 
   const topFour = currencies.slice(0, 4);
   const selectedFrom = currencies.find((c) => c.currency_code === fromCurrency) || currencies[0];
@@ -114,9 +151,37 @@ export default function Dashboard() {
               <h2 className="card-title">
                 <TrendingUp size={18} color="#2563eb" /> Live Currency Rates (vs INR)
               </h2>
-              <Link to="/currencies" className="view-all-link">
-                View All →
-              </Link>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span
+                  style={{
+                    fontSize: 11,
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    background: liveMeta.isLive ? '#dcfce7' : '#f1f5f9',
+                    color: liveMeta.isLive ? '#15803d' : '#64748b',
+                    fontWeight: 600,
+                  }}
+                >
+                  {liveMeta.loading ? 'Syncing...' : liveMeta.source}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => refreshLiveRates(true)}
+                  title="Refresh live rates"
+                  style={{
+                    background: 'transparent',
+                    color: '#2563eb',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <RefreshCw size={14} />
+                </button>
+                <Link to="/currencies" className="view-all-link">
+                  View All →
+                </Link>
+              </div>
             </div>
 
             <div className="rates-grid">
@@ -159,6 +224,9 @@ export default function Dashboard() {
             <div className="card-header">
               <h2 className="card-title">
                 <BarChart3 size={18} color="#2563eb" /> Currency Performance
+                <span style={{ fontSize: 11, color: '#64748b', fontWeight: 500, marginLeft: 8 }}>
+                  {chartLoading ? 'Loading...' : chartSource}
+                </span>
               </h2>
               <div className="tf-pills">
                 {['24h', '7D', '30D', '6M', '1Y'].map((tf) => (
@@ -186,7 +254,7 @@ export default function Dashboard() {
 
             <div style={{ width: '100%', height: 220 }}>
               <ResponsiveContainer>
-                <AreaChart data={PERFORMANCE_HISTORY[timeframe]}>
+                <AreaChart data={chartData}>
                   <defs>
                     <linearGradient id="usdFill" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#2563eb" stopOpacity={0.22} />

@@ -31,6 +31,11 @@ export const api = {
     request("/auth/kyc", { method: "POST", body: JSON.stringify(payload) }),
 
   // Currencies & Watchlist
+// Currencies & Watchlist
+  getLiveRates: (refresh = false) =>
+    request(`/currencies/live${refresh ? "?refresh=true" : ""}`),
+  getHistoricalRates: (range = "30D") =>
+    request(`/currencies/history?range=${encodeURIComponent(range)}`),
   getCurrencies: () => request("/currencies"),
   toggleWatchlist: (currency_code) =>
     request("/currencies/watchlist/toggle", { method: "PUT", body: JSON.stringify({ currency_code }) }),

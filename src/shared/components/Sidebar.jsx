@@ -9,6 +9,7 @@ import {
   BellRing,
   Bell,
   User,
+  UserCheck,
   FileText,
   HelpCircle,
   Crown,
@@ -51,6 +52,7 @@ export default function Sidebar() {
 
   const adminLinks = [
     { to: '/', label: 'Admin Dashboard', icon: LayoutDashboard },
+    { to: '/admin/workload', label: 'Staff & Enquiries', icon: UserCheck },
     { to: '/admin/charges', label: 'Service Charges', icon: Sliders, modules: ['charges'] },
     { to: '/admin/plans', label: 'Subscription Plans', icon: CreditCard, modules: ['subscriptions', 'plans'] },
     { to: '/admin/alerts', label: 'Alert Monitoring', icon: BellRing, modules: ['alerts'] },

@@ -55,6 +55,11 @@ export const api = {
   getExchanges: () => request("/exchanges"),
   createExchange: (payload) =>
     request("/exchanges", { method: "POST", body: JSON.stringify(payload) }),
+  assignExchange: (id, assigned_to) =>
+    request(`/exchanges/${id}/assign`, {
+      method: "PATCH",
+      body: JSON.stringify({ assigned_to }),
+    }),
   updateExchangeStatus: (id, payload) =>
     request(`/exchanges/${id}/status`, { method: "PATCH", body: JSON.stringify(payload) }),
 
@@ -79,6 +84,7 @@ export const api = {
   updateTicket: (id, payload) =>
     request(`/support-admin/tickets/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   getUsers: () => request("/support-admin/users"),
+  getUserDetail: (id) => request(`/support-admin/users/${id}`),
   updateUserKyc: (id, verification_status) =>
     request(`/support-admin/users/${id}/kyc`, {
       method: "PATCH",
@@ -89,5 +95,6 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ account_status }),
     }),
+  getLogs: () => request("/support-admin/logs"),
   getAuditLogs: () => request("/support-admin/logs"),
 };

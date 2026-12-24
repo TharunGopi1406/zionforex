@@ -17,6 +17,7 @@ import AdminPlansPage from "./pages/AdminPlansPage";
 import ProfilePage from "./pages/ProfilePage";
 import SupportPage from "./pages/SupportPage";
 import AdminKycPage from "./pages/AdminKycPage";
+import AdminUserDetailPage from "./pages/AdminUserDetailPage";
 import AdminLogsPage from "./pages/AdminLogsPage";
 
 function ProtectedRoute({ children }) {
@@ -80,7 +81,10 @@ export default function App() {
               <Route path="/admin/alerts" element={<AlertsPage />} />
             )}
             {isModuleEnabled("kyc", "profile") && (
-              <Route path="/admin/kyc" element={<AdminKycPage />} />
+              <>
+                <Route path="/admin/kyc" element={<AdminKycPage />} />
+                <Route path="/admin/users/:id" element={<AdminUserDetailPage />} />
+              </>
             )}
             {isModuleEnabled("logs") && (
               <Route path="/admin/logs" element={<AdminLogsPage />} />

@@ -4,7 +4,7 @@ import { TrendingUp, Star, ArrowLeftRight, Info } from 'lucide-react';
 import { useApp } from '../shared/context/AppContext';
 
 export default function CurrenciesPage() {
-  const { currencies, watchlist, toggleWatchlist, searchQuery } = useApp();
+  const { currencies, liveMeta, watchlist, toggleWatchlist, searchQuery } = useApp();
   const [filterMode, setFilterMode] = useState('all'); // 'all' | 'gainers' | 'losers'
   const [selectedCode, setSelectedCode] = useState('USD');
 

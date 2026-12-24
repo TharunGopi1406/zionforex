@@ -2,6 +2,7 @@ const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
 
+const connectDB = require("./config/db");
 const authRoutes = require("./routes/authRoutes");
 const currencyRoutes = require("./routes/currencyRoutes");
 const exchangeRoutes = require("./routes/exchangeRoutes");
@@ -9,13 +10,13 @@ const subscriptionRoutes = require("./routes/subscriptionRoutes");
 const alertRoutes = require("./routes/alertRoutes");
 const supportAdminRoutes = require("./routes/supportAdminRoutes");
 
+connectDB();
+const dns = require("dns");
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
+
 const app = express();
 app.use(cors());
 app.use(express.json());
-
-// Uncomment once MongoDB Atlas URI is added to .env:
-// const connectDB = require("./config/db");
-// connectDB();
 
 app.get("/api/health", (req, res) => {
   res.json({

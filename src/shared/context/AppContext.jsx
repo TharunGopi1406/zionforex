@@ -21,6 +21,78 @@ function getSavedUser() {
   }
 }
 
+function formatShortDate(dateVal) {
+  if (!dateVal) return 'Today';
+  const d = new Date(dateVal);
+  if (Number.isNaN(d.getTime())) return String(dateVal);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function formatTimeAgo(dateVal) {
+  if (!dateVal) return 'Just now';
+  const d = new Date(dateVal);
+  if (Number.isNaN(d.getTime())) return String(dateVal);
+  const diffMins = Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
+  if (diffMins < 1) return 'Just now';
+  if (diffMins < 60) return `${diffMins}m ago`;
+  const diffHrs = Math.floor(diffMins / 60);
+  if (diffHrs < 24) return `${diffHrs}h ago`;
+  return `${Math.floor(diffHrs / 24)}d ago`;
+}
+
+function normalizePlan(p) {
+  return {
+    ...p,
+    plan_price: Number(p.plan_price ?? 0),
+    discount_percentage: Number(p.discount_percentage ?? 0),
+    popular: p.popular ?? p.plan_name === 'Gold',
+    benefits: Array.isArray(p.benefits) ? p.benefits : [],
+  };
+}
+
+function normalizeExchange(req) {
+  const fromCurr = String(req.from_currency || 'USD').toUpperCase();
+  const toCurr = String(req.to_currency || 'INR').toUpperCase();
+  const amount = Number(req.from_amount ?? 0);
+  const rate = Number(req.exchange_rate ?? req.applied_rate ?? 0);
+  const fee = Number(req.service_charge ?? req.net_fee ?? 0);
+  const discount = Number(req.discount_amount ?? 0);
+  const baseFee = Number(req.base_fee ?? fee + discount);
+  const computedFromInr = fromCurr === 'INR' && rate > 0 ? amount * rate : 0;
+  const estAmt = Number(
+    req.estimated_amount ?? (fromCurr === 'INR' ? computedFromInr : req.estimated_inr) ?? 0
+  );
+
+  return {
+    ...req,
+    from_currency: fromCurr,
+    to_currency: toCurr,
+    from_amount: amount,
+    applied_rate: rate,
+    exchange_rate: rate,
+    base_fee: baseFee,
+    net_fee: fee,
+    service_charge: fee,
+    discount_amount: discount,
+    estimated_inr: Number(req.estimated_inr ?? (fromCurr === 'INR' ? amount : estAmt) ?? 0),
+    estimated_amount: estAmt,
+    purpose_notes: req.purpose_notes ?? req.notes ?? '',
+    notes: req.notes ?? req.purpose_notes ?? '',
+    customer_name: req.customer_name || req.user_id?.full_name || 'Customer',
+    created_at: req.created_at || formatShortDate(req.createdAt),
+  };
+}
+
+function normalizeNotification(n) {
+  return {
+    ...n,
+    notification_message: n.notification_message || n.message || '',
+    notification_type: n.notification_type || 'enquiry',
+    is_read: Boolean(n.is_read),
+    time_ago: n.time_ago || formatTimeAgo(n.createdAt),
+  };
+}
+
 export function AppProvider({ children }) {
   const [users, setUsers] = useState(DEMO_USERS);
   const [currentUser, setCurrentUser] = useState(getSavedUser);
@@ -48,6 +120,79 @@ export function AppProvider({ children }) {
     setTimeout(() => setToast(''), 3200);
   }, []);
 
+  // Sync user data, plans, enquiries, alerts & notifications from MongoDB Atlas
+  const syncBackendData = useCallback(async (userObj = null) => {
+    const token = localStorage.getItem('zion_token');
+    if (!token) return;
+
+    const [meRes, plansRes, exRes, alertsRes, notifRes] = await Promise.allSettled([
+      userObj ? Promise.resolve(userObj) : api.getMe(),
+      api.getPlans(),
+      api.getExchanges(),
+      api.getAlerts(),
+      api.getNotifications(),
+    ]);
+
+    let resolvedUser = userObj;
+    if (meRes.status === 'fulfilled' && meRes.value) {
+      resolvedUser = meRes.value;
+      setCurrentUser(resolvedUser);
+      try {
+        localStorage.setItem('zion_forex_user', JSON.stringify(resolvedUser));
+      } catch {
+        // ignore storage errors
+      }
+      if (Array.isArray(resolvedUser.watchlist)) {
+        setWatchlist(resolvedUser.watchlist);
+      }
+    }
+
+    if (plansRes.status === 'fulfilled' && Array.isArray(plansRes.value) && plansRes.value.length) {
+      const normalizedPlans = plansRes.value.map(normalizePlan);
+      setPlans(normalizedPlans);
+      const rawPlanId =
+        resolvedUser?.active_plan_id?._id ||
+        resolvedUser?.active_plan_id ||
+        '';
+      const matchedPlan = rawPlanId
+        ? normalizedPlans.find((p) => String(p._id) === String(rawPlanId))
+        : null;
+      const defaultPlan =
+        matchedPlan ||
+        normalizedPlans.find((p) => Number(p.plan_price) === 0 || p.plan_name === 'Basic') ||
+        normalizedPlans[0];
+      setActivePlanId(defaultPlan._id);
+    }
+
+    if (exRes.status === 'fulfilled' && Array.isArray(exRes.value)) {
+      setExchangeRequests(exRes.value.map(normalizeExchange));
+    }
+
+    if (alertsRes.status === 'fulfilled' && Array.isArray(alertsRes.value)) {
+      setRateAlerts(alertsRes.value);
+    }
+
+    if (notifRes.status === 'fulfilled' && Array.isArray(notifRes.value)) {
+      setNotifications(notifRes.value.map(normalizeNotification));
+    }
+
+    if (resolvedUser?.role === 'admin' || resolvedUser?.role === 'employee') {
+      api
+        .getUsers()
+        .then((list) => {
+          if (Array.isArray(list)) setUsers(list);
+        })
+        .catch(() => {});
+    }
+  }, []);
+
+  // Re-hydrate from MongoDB on page reload if a valid JWT is stored
+  useEffect(() => {
+    if (localStorage.getItem('zion_token')) {
+      syncBackendData();
+    }
+  }, [syncBackendData]);
+
   // Fetch live INR rates from Express -> Frankfurter v2 (falls back to mockData if offline)
   const refreshLiveRates = useCallback(
     async (force = false) => {
@@ -59,13 +204,21 @@ export function AppProvider({ children }) {
             prev.map((item) => {
               const live = res.currencies.find((c) => c.currency_code === item.currency_code);
               if (!live) return item;
+              const liveRate = Number(live.current_rate ?? item.current_rate);
+              const pct = Number(live.change_24h ?? item.change_percent ?? 0);
+              const prevClose = Number((liveRate / (1 + pct / 100)).toFixed(2));
               return {
                 ...item,
-                current_rate: live.current_rate,
-                change_percent: live.change_24h,
+                current_rate: liveRate,
+                change_percent: pct,
                 high: live.high_24h,
                 low: live.low_24h,
+                open: prevClose,
+                prev_close: prevClose,
+                open_rate: prevClose,
+                previous_close: prevClose,
                 rate_date: live.rate_date,
+                source: res.fallback ? 'Offline Fallback' : 'Live · Frankfurter',
               };
             })
           );
@@ -122,7 +275,7 @@ export function AppProvider({ children }) {
       if (!hit) return alert;
 
       const nextStatus = rawStatus[0] === rawStatus[0].toUpperCase() ? 'Triggered' : 'triggered';
-      newlyTriggered.push({ alert, code, liveRate, target, isBelow });
+      newlyTriggered.push({ alert, code, liveRate, target, isBelow, nextStatus });
 
       return {
         ...alert,
@@ -133,6 +286,13 @@ export function AppProvider({ children }) {
 
     if (newlyTriggered.length > 0) {
       setRateAlerts(updatedAlerts);
+      if (localStorage.getItem('zion_token')) {
+        newlyTriggered.forEach(({ alert, nextStatus }) => {
+          if (alert._id && !String(alert._id).startsWith('alt_')) {
+            api.updateAlertStatus(alert._id, nextStatus).catch(() => {});
+          }
+        });
+      }
       setNotifications((prev) => [
         ...newlyTriggered.map(({ alert, code, liveRate, target, isBelow }, idx) => ({
           _id: 'not_alert_' + Date.now() + '_' + idx,
@@ -163,18 +323,40 @@ export function AppProvider({ children }) {
     }
   }, [currencies, rateAlerts, currentUser, showToast]);
 
-  const verifyCredentials = (email, password) => {
-    const found = users.find(
-      (u) => u.email.toLowerCase() === email.trim().toLowerCase() && u.password === password
-    );
-    if (!found) {
-      return { ok: false, error: 'Invalid email or password.' };
+  // Step 1 of MongoDB Login: validate password & generate 6-digit OTP
+  const verifyCredentials = async (email, password) => {
+    try {
+      const res = await api.login(email.trim(), password);
+      return {
+        ok: true,
+        email: res.email || email.trim().toLowerCase(),
+        requires2FA: true,
+        otpCode: res.demo_otp,
+      };
+    } catch (err) {
+      return { ok: false, error: err.message || 'Invalid email or password.' };
     }
-    if (found.account_status === 'suspended') {
-      return { ok: false, error: 'This account is suspended. Please contact Zion Forex support.' };
+  };
+
+  // Step 2 of MongoDB Login: verify 6-digit OTP, save JWT & sync MongoDB collections
+  const verifyOtpLogin = async (email, otp) => {
+    try {
+      const res = await api.verifyOtp(email.trim(), otp.trim());
+      if (res.token) {
+        localStorage.setItem('zion_token', res.token);
+      }
+      setCurrentUser(res.user);
+      try {
+        localStorage.setItem('zion_forex_user', JSON.stringify(res.user));
+      } catch {
+        // ignore storage errors
+      }
+      await syncBackendData(res.user);
+      showToast('Welcome back, ' + res.user.full_name + '!');
+      return { ok: true, user: res.user };
+    } catch (err) {
+      return { ok: false, error: err.message || 'Invalid or expired 6-digit OTP.' };
     }
-    const otpCode = String(Math.floor(100000 + Math.random() * 900000));
-    return { ok: true, user: found, requires2FA: found.two_fa_enabled, otpCode };
   };
 
   const completeLogin = (user) => {
@@ -187,49 +369,64 @@ export function AppProvider({ children }) {
     showToast('Welcome back, ' + user.full_name + '!');
   };
 
-  const registerCustomer = ({ full_name, email, phone, password }) => {
-    const exists = users.some((u) => u.email.toLowerCase() === email.trim().toLowerCase());
-    if (exists) {
-      return { ok: false, error: 'An account with this email already exists.' };
+  // Register new customer in MongoDB, then issue 6-digit 2FA OTP to complete login
+  const registerCustomer = async ({ full_name, email, phone, password }) => {
+    try {
+      await api.register({
+        full_name: full_name.trim(),
+        email: email.trim().toLowerCase(),
+        phone: phone.trim(),
+        password,
+      });
+      const loginRes = await api.login(email.trim().toLowerCase(), password);
+      showToast('Account created! Enter the 6-digit code to sign in.');
+      return {
+        ok: true,
+        email: loginRes.email || email.trim().toLowerCase(),
+        requires2FA: true,
+        otpCode: loginRes.demo_otp,
+      };
+    } catch (err) {
+      return { ok: false, error: err.message || 'Registration failed.' };
     }
-    const newUser = {
-      _id: 'usr_cust_' + Date.now(),
-      full_name: full_name.trim(),
-      email: email.trim().toLowerCase(),
-      phone: phone.trim(),
-      password,
-      role: 'customer',
-      account_status: 'active',
-      verification_status: 'pending',
-      two_fa_enabled: true,
-    };
-    setUsers((prev) => [...prev, newUser]);
-    completeLogin(newUser);
-    return { ok: true, user: newUser };
   };
 
   const logout = () => {
     setCurrentUser(null);
     try {
       localStorage.removeItem('zion_forex_user');
+      localStorage.removeItem('zion_token');
     } catch {
       // ignore storage errors
     }
     showToast('You have been logged out.');
   };
 
-  const activePlan = plans.find((p) => p._id === activePlanId) || plans[0];
+  const activePlan =
+    plans.find((p) => String(p._id) === String(activePlanId)) ||
+    plans.find((p) => Number(p.plan_price) === 0 || p.plan_name === 'Basic') ||
+    plans[0] ||
+    INITIAL_SUBSCRIPTION_PLANS[0];
 
-  const toggleWatchlist = (currencyCode) => {
-    setWatchlist((prev) => {
-      const exists = prev.includes(currencyCode);
-      showToast(
-        exists
-          ? 'Removed ' + currencyCode + ' from Watchlist'
-          : 'Added ' + currencyCode + ' to Watchlist'
-      );
-      return exists ? prev.filter((c) => c !== currencyCode) : [...prev, currencyCode];
-    });
+  const toggleWatchlist = async (currencyCode) => {
+    const exists = watchlist.includes(currencyCode);
+    setWatchlist((prev) =>
+      exists ? prev.filter((c) => c !== currencyCode) : [...prev, currencyCode]
+    );
+    showToast(
+      exists
+        ? 'Removed ' + currencyCode + ' from Watchlist'
+        : 'Added ' + currencyCode + ' to Watchlist'
+    );
+
+    if (localStorage.getItem('zion_token')) {
+      try {
+        const res = await api.toggleWatchlist(currencyCode);
+        if (Array.isArray(res?.watchlist)) setWatchlist(res.watchlist);
+      } catch {
+        // keep optimistic UI state if offline
+      }
+    }
   };
 
   const getApplicableCharge = (grossInr) => {
@@ -246,7 +443,34 @@ export function AppProvider({ children }) {
     };
   };
 
-  const submitExchangeRequest = (payload) => {
+  const submitExchangeRequest = async (payload) => {
+    if (localStorage.getItem('zion_token')) {
+      try {
+        const created = await api.createExchange({
+          ...payload,
+          contact_phone: payload.contact_phone || (currentUser ? currentUser.phone : ''),
+        });
+        const normalized = normalizeExchange(created);
+        setExchangeRequests((prev) => [normalized, ...prev]);
+        api
+          .getNotifications()
+          .then((list) => {
+            if (Array.isArray(list)) setNotifications(list.map(normalizeNotification));
+          })
+          .catch(() => {});
+        showToast(
+          'Exchange Enquiry ' +
+            normalized.reference_number +
+            ' saved! Representative will confirm soon.'
+        );
+        return normalized;
+      } catch (err) {
+        showToast(err.message || 'Could not save enquiry to server.');
+        return null;
+      }
+    }
+
+    // Fallback when viewing without a backend JWT
     const refNo = 'ZF-2026-' + (101 + exchangeRequests.length);
     const newReq = {
       _id: 'req_' + Date.now(),
@@ -263,27 +487,36 @@ export function AppProvider({ children }) {
       }),
     };
     setExchangeRequests((prev) => [newReq, ...prev]);
-    setNotifications((prev) => [
-      {
-        _id: 'not_' + Date.now(),
-        user_id: currentUser ? currentUser._id : 'usr_cust_001',
-        alert_id: null,
-        notification_message:
-          'Enquiry ' + refNo + ' submitted. A Zion Forex representative will contact you shortly.',
-        notification_type: 'enquiry',
-        is_read: false,
-        time_ago: 'Just now',
-      },
-      ...prev,
-    ]);
-    showToast('Exchange Enquiry ' + refNo + ' submitted! Representative will confirm soon.');
+    showToast('Exchange Enquiry ' + refNo + ' submitted!');
     return newReq;
   };
 
-  const activatePlan = (planId) => {
-    const chosen = plans.find((p) => p._id === planId);
+  const activatePlan = async (planId) => {
+    const chosen = plans.find((p) => String(p._id) === String(planId));
     if (!chosen) return;
+    const prevPlanId = activePlanId;
     setActivePlanId(planId);
+
+    if (localStorage.getItem('zion_token')) {
+      try {
+        await api.activatePlan(planId);
+        setCurrentUser((prev) => {
+          if (!prev) return prev;
+          const updated = { ...prev, active_plan_id: chosen };
+          try {
+            localStorage.setItem('zion_forex_user', JSON.stringify(updated));
+          } catch {
+            // ignore storage errors
+          }
+          return updated;
+        });
+      } catch (err) {
+        setActivePlanId(prevPlanId);
+        showToast(err.message || 'Could not activate plan.');
+        return;
+      }
+    }
+
     showToast(
       chosen.plan_name +
         ' plan activated (' +
@@ -303,9 +536,11 @@ export function AppProvider({ children }) {
         setCurrentUser,
         isAuthenticated,
         verifyCredentials,
+        verifyOtpLogin,
         completeLogin,
         registerCustomer,
         logout,
+        syncBackendData,
         currencies,
         setCurrencies,
         liveMeta,

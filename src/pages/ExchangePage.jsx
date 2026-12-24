@@ -20,6 +20,7 @@ export default function ExchangePage() {
   const [callbackRequested, setCallbackRequested] = useState(true);
   const [contactPhone, setContactPhone] = useState(currentUser ? currentUser.phone : '');
   const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [lastSubmitted, setLastSubmitted] = useState(null);
 
   useEffect(() => {
@@ -28,10 +29,16 @@ export default function ExchangePage() {
     }
   }, [currentUser, contactPhone]);
 
-  const selectedFrom = currencies.find((c) => c.currency_code === fromCurrency) || currencies[0];
+  const selectedFrom =
+    currencies.find((c) => c.currency_code === fromCurrency) ||
+    currencies[0] || { current_rate: 1 };
   const isFromInr = fromCurrency === 'INR';
-  const targetObj = currencies.find((c) => c.currency_code === toCurrency) || currencies[0];
-  const activeRate = isFromInr ? 1 / targetObj.current_rate : selectedFrom.current_rate;
+  const targetObj =
+    currencies.find((c) => c.currency_code === toCurrency) ||
+    currencies[0] || { current_rate: 1 };
+  const activeRate = isFromInr
+    ? 1 / (Number(targetObj.current_rate) || 1)
+    : Number(selectedFrom.current_rate || 1);
   const grossConverted = Number(amount || 0) * activeRate;
   const feeInfo = getApplicableCharge(isFromInr ? Number(amount || 0) : grossConverted);
   const estimatedReceive = Math.max(
@@ -45,26 +52,49 @@ export default function ExchangePage() {
     setToCurrency(prevFrom);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!amount || Number(amount) <= 0) {
       showToast('Please enter a valid amount greater than 0.');
       return;
     }
-    const created = submitExchangeRequest({
-      from_currency: fromCurrency,
-      to_currency: toCurrency,
-      from_amount: Number(amount),
-      exchange_rate: Number(activeRate.toFixed(4)),
-      service_charge: feeInfo.finalFee,
-      discount_amount: feeInfo.discount,
-      estimated_amount: Number(estimatedReceive.toFixed(2)),
-      callback_requested: callbackRequested,
-      contact_phone: contactPhone,
-      purpose_notes: notes.trim(),
-    });
-    setLastSubmitted(created);
-    setNotes('');
+    if (callbackRequested && !contactPhone.trim()) {
+      showToast('Please enter a callback contact number.');
+      return;
+    }
+
+    const finalEstimated = Number(estimatedReceive.toFixed(2));
+    const finalNetFee = Number(feeInfo.finalFee || 0);
+    const finalDiscount = Number(feeInfo.discount || 0);
+    const finalBaseFee = Number(feeInfo.rawFee ?? finalNetFee + finalDiscount);
+
+    setSubmitting(true);
+    try {
+      const created = await submitExchangeRequest({
+        from_currency: fromCurrency,
+        to_currency: toCurrency,
+        from_amount: Number(amount),
+        applied_rate: Number(activeRate.toFixed(4)),
+        base_fee: Number(finalBaseFee.toFixed(2)),
+        discount_amount: Number(finalDiscount.toFixed(2)),
+        net_fee: Number(finalNetFee.toFixed(2)),
+        estimated_inr: isFromInr ? Number(amount) : finalEstimated,
+        exchange_rate: Number(activeRate.toFixed(4)),
+        service_charge: Number(finalNetFee.toFixed(2)),
+        estimated_amount: finalEstimated,
+        callback_requested: callbackRequested,
+        contact_phone: callbackRequested ? contactPhone.trim() : '',
+        notes: notes.trim(),
+        purpose_notes: notes.trim(),
+      });
+
+      if (created) {
+        setLastSubmitted(created);
+        setNotes('');
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -186,17 +216,19 @@ export default function ExchangePage() {
               Request a callback from a Zion Forex representative to confirm final details
             </label>
 
-            <button type="submit" className="btn-primary" style={{ padding: 12 }}>
-              Submit Exchange Request →
+            <button
+              type="submit"
+              disabled={submitting}
+              className="btn-primary"
+              style={{ padding: 12, opacity: submitting ? 0.75 : 1 }}
+            >
+              {submitting ? 'Submitting...' : 'Submit Exchange Request →'}
             </button>
           </form>
         </section>
 
         {lastSubmitted && (
-          <section
-            className="card"
-            style={{ borderColor: '#86efac', background: '#f0fdf4' }}
-          >
+          <section className="card" style={{ borderColor: '#86efac', background: '#f0fdf4' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
               <CheckCircle2 size={20} color="#16a34a" />
               <h3 style={{ fontSize: 16, color: '#14532d' }}>
@@ -204,8 +236,11 @@ export default function ExchangePage() {
               </h3>
             </div>
             <p style={{ fontSize: 13, color: '#166534', marginBottom: 12 }}>
-              {lastSubmitted.from_amount.toLocaleString()} {lastSubmitted.from_currency} →{' '}
-              {lastSubmitted.estimated_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}{' '}
+              {Number(lastSubmitted.from_amount ?? 0).toLocaleString()} {lastSubmitted.from_currency}{' '}
+              →{' '}
+              {Number(
+                lastSubmitted.estimated_amount ?? lastSubmitted.estimated_inr ?? 0
+              ).toLocaleString('en-IN', { maximumFractionDigits: 2 })}{' '}
               {lastSubmitted.to_currency} (Status: <strong>{lastSubmitted.request_status}</strong>).
               No online payment was taken; our staff will follow up offline.
             </p>

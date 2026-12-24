@@ -10,10 +10,13 @@ const kycDocSchema = new mongoose.Schema({
     default: "pending",
   },
   uploaded_at: { type: Date, default: Date.now },
+  verified_at: { type: Date, default: null },
+  expires_at: { type: Date, default: null },
 });
 
 const userSchema = new mongoose.Schema(
   {
+    customer_id: { type: String, unique: true, sparse: true, trim: true },
     full_name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     password: { type: String, required: true },
@@ -30,9 +33,11 @@ const userSchema = new mongoose.Schema(
     },
     verification_status: {
       type: String,
-      enum: ["pending", "approved", "rejected"],
+      enum: ["pending", "approved", "rejected", "reverification_required"],
       default: "pending",
     },
+    kyc_verified_at: { type: Date, default: null },
+    kyc_next_review_at: { type: Date, default: null },
     active_plan_id: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "SubscriptionPlan",

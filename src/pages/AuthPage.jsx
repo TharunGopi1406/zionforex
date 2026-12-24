@@ -4,7 +4,7 @@ import { ShieldCheck, Lock, Mail, User, Phone, KeyRound, ArrowRight } from 'luci
 import { useApp } from '../shared/context/AppContext';
 
 export default function AuthPage() {
-  const { verifyCredentials, completeLogin, registerCustomer } = useApp();
+  const { verifyCredentials, verifyOtpLogin, registerCustomer } = useApp();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState('login'); // 'login' | 'register'
@@ -14,55 +14,67 @@ export default function AuthPage() {
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  // Simple 2FA state
-  const [pendingUser, setPendingUser] = useState(null);
+  // 2FA state
+  const [pendingEmail, setPendingEmail] = useState('');
   const [expectedOtp, setExpectedOtp] = useState('');
   const [otpInput, setOtpInput] = useState('');
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    const res = verifyCredentials(email, password);
+    setSubmitting(true);
+    const res = await verifyCredentials(email, password);
+    setSubmitting(false);
+
     if (!res.ok) {
       setError(res.error);
       return;
     }
-    if (res.requires2FA) {
-      setPendingUser(res.user);
-      setExpectedOtp(res.otpCode);
-      setOtpInput('');
-      setStep('2fa');
-    } else {
-      completeLogin(res.user);
-      navigate('/', { replace: true });
-    }
+
+    setPendingEmail(res.email);
+    setExpectedOtp(res.otpCode);
+    setOtpInput('');
+    setStep('2fa');
   };
 
-  const handleVerifyOtp = (e) => {
+  const handleVerifyOtp = async (e) => {
     e.preventDefault();
     setError('');
-    if (otpInput.trim() !== expectedOtp) {
-      setError('Incorrect 6-digit verification code. Please try again.');
+    setSubmitting(true);
+    const res = await verifyOtpLogin(pendingEmail, otpInput);
+    setSubmitting(false);
+
+    if (!res.ok) {
+      setError(res.error);
       return;
     }
-    completeLogin(pendingUser);
+
     navigate('/', { replace: true });
   };
 
-  const handleRegisterSubmit = (e) => {
+  const handleRegisterSubmit = async (e) => {
     e.preventDefault();
     setError('');
     if (!fullName.trim() || !email.trim() || !phone.trim() || password.length < 6) {
       setError('Please complete all fields (password must be at least 6 characters).');
       return;
     }
-    const res = registerCustomer({ full_name: fullName, email, phone, password });
+
+    setSubmitting(true);
+    const res = await registerCustomer({ full_name: fullName, email, phone, password });
+    setSubmitting(false);
+
     if (!res.ok) {
       setError(res.error);
       return;
     }
-    navigate('/', { replace: true });
+
+    setPendingEmail(res.email);
+    setExpectedOtp(res.otpCode);
+    setOtpInput('');
+    setStep('2fa');
   };
 
   return (
@@ -135,8 +147,13 @@ export default function AuthPage() {
                   </div>
                 </div>
 
-                <button type="submit" className="btn-primary" style={{ width: '100%', padding: 12 }}>
-                  Continue <ArrowRight size={16} />
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="btn-primary"
+                  style={{ width: '100%', padding: 12 }}
+                >
+                  {submitting ? 'Verifying...' : 'Continue'} <ArrowRight size={16} />
                 </button>
 
                 <p className="auth-hint">
@@ -202,8 +219,13 @@ export default function AuthPage() {
                   </div>
                 </div>
 
-                <button type="submit" className="btn-primary" style={{ width: '100%', padding: 12 }}>
-                  Register & Sign In <ArrowRight size={16} />
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="btn-primary"
+                  style={{ width: '100%', padding: 12 }}
+                >
+                  {submitting ? 'Creating Account...' : 'Register & Continue'} <ArrowRight size={16} />
                 </button>
               </form>
             )}
@@ -217,7 +239,7 @@ export default function AuthPage() {
               <div>
                 <strong>Two-Factor Verification</strong>
                 <p style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
-                  Enter the 6-digit security code for <b>{pendingUser ? pendingUser.email : ''}</b>.
+                  Enter the 6-digit security code for <b>{pendingEmail}</b>.
                 </p>
               </div>
             </div>
@@ -244,8 +266,13 @@ export default function AuthPage() {
               </div>
             </div>
 
-            <button type="submit" className="btn-primary" style={{ width: '100%', padding: 12 }}>
-              Verify & Enter Dashboard
+            <button
+              type="submit"
+              disabled={submitting}
+              className="btn-primary"
+              style={{ width: '100%', padding: 12 }}
+            >
+              {submitting ? 'Verifying OTP...' : 'Verify & Enter Dashboard'}
             </button>
 
             <button

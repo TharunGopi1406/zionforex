@@ -1,4 +1,4 @@
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
 const getHeaders = () => {
   const token = localStorage.getItem("zion_token");
@@ -20,6 +20,8 @@ async function request(endpoint, options = {}) {
 
 export const api = {
   // Auth & Profile
+  register: (payload) =>
+    request("/auth/register", { method: "POST", body: JSON.stringify(payload) }),
   login: (email, password) =>
     request("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
   verifyOtp: (email, otp) =>
@@ -27,18 +29,27 @@ export const api = {
   getMe: () => request("/auth/me"),
   updateProfile: (payload) =>
     request("/auth/profile", { method: "PUT", body: JSON.stringify(payload) }),
+  changePassword: (payload) =>
+    request("/auth/password", { method: "PUT", body: JSON.stringify(payload) }),
   uploadKyc: (payload) =>
     request("/auth/kyc", { method: "POST", body: JSON.stringify(payload) }),
 
   // Currencies & Watchlist
-// Currencies & Watchlist
   getLiveRates: (refresh = false) =>
     request(`/currencies/live${refresh ? "?refresh=true" : ""}`),
-  getHistoricalRates: (range = "30D") =>
-    request(`/currencies/history?range=${encodeURIComponent(range)}`),
+  getHistoricalRates: (range = "30D", codes = []) => {
+    const params = new URLSearchParams({ range });
+    if (Array.isArray(codes) && codes.length) {
+      params.set("currencies", codes.join(","));
+    }
+    return request(`/currencies/history?${params.toString()}`);
+  },
   getCurrencies: () => request("/currencies"),
   toggleWatchlist: (currency_code) =>
-    request("/currencies/watchlist/toggle", { method: "PUT", body: JSON.stringify({ currency_code }) }),
+    request("/currencies/watchlist/toggle", {
+      method: "PUT",
+      body: JSON.stringify({ currency_code }),
+    }),
 
   // Exchange Enquiries
   getExchanges: () => request("/exchanges"),
@@ -69,8 +80,14 @@ export const api = {
     request(`/support-admin/tickets/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   getUsers: () => request("/support-admin/users"),
   updateUserKyc: (id, verification_status) =>
-    request(`/support-admin/users/${id}/kyc`, { method: "PATCH", body: JSON.stringify({ verification_status }) }),
+    request(`/support-admin/users/${id}/kyc`, {
+      method: "PATCH",
+      body: JSON.stringify({ verification_status }),
+    }),
   updateUserStatus: (id, account_status) =>
-    request(`/support-admin/users/${id}/status`, { method: "PATCH", body: JSON.stringify({ account_status }) }),
+    request(`/support-admin/users/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ account_status }),
+    }),
   getAuditLogs: () => request("/support-admin/logs"),
 };

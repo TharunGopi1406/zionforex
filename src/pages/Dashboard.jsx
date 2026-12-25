@@ -882,7 +882,7 @@ const handleSubmitEnquiry = (e) => {
           className="btn-gold"
           style={{ width: 'auto', padding: '11px 20px', whiteSpace: 'nowrap' }}
           onClick={() =>
-            showToast('Callback request logged! Zion Forex desk (+91-80-XXXX-XXXX) will reach out.')
+            showToast('Callback request logged! Zion Forex desk (+91 98765 43210) will reach out.')
           }
         >
           <PhoneCall size={15} /> Request Callback / WhatsApp

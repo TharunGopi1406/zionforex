@@ -328,15 +328,18 @@ export function AppProvider({ children }) {
     }
   }, [currencies, rateAlerts, currentUser, showToast]);
 
-  // Step 1 of MongoDB Login: validate password & generate 6-digit OTP
+  // Step 1 of MongoDB Login: validate password & generate/email 6-digit OTP
   const verifyCredentials = async (email, password) => {
     try {
       const res = await api.login(email.trim(), password);
+      const delivery = res.delivery || (res.demo_otp ? 'demo' : 'email');
       return {
         ok: true,
         email: res.email || email.trim().toLowerCase(),
         requires2FA: true,
-        otpCode: res.demo_otp,
+        delivery,
+        otpCode: res.demo_otp || '',
+        message: res.message || '',
       };
     } catch (err) {
       return { ok: false, error: err.message || 'Invalid email or password.' };
@@ -384,12 +387,19 @@ export function AppProvider({ children }) {
         password,
       });
       const loginRes = await api.login(email.trim().toLowerCase(), password);
-      showToast('Account created! Enter the 6-digit code to sign in.');
+      const delivery = loginRes.delivery || (loginRes.demo_otp ? 'demo' : 'email');
+      showToast(
+        delivery === 'email'
+          ? 'Account created! Check your inbox for the 6-digit verification code.'
+          : 'Account created! Enter the 6-digit code to sign in.'
+      );
       return {
         ok: true,
         email: loginRes.email || email.trim().toLowerCase(),
         requires2FA: true,
-        otpCode: loginRes.demo_otp,
+        delivery,
+        otpCode: loginRes.demo_otp || '',
+        message: loginRes.message || '',
       };
     } catch (err) {
       return { ok: false, error: err.message || 'Registration failed.' };

@@ -4,6 +4,11 @@ const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const AuditLog = require("../models/AuditLog");
 const { protect } = require("../middleware/authMiddleware");
+const {
+  isEmailConfigured,
+  isDemoEmail,
+  sendOtpEmail,
+} = require("../services/emailService");
 
 const router = express.Router();
 
@@ -116,7 +121,7 @@ router.post("/register", async (req, res) => {
   }
 });
 
-// POST /api/auth/login (Step 1: Verify credentials & issue 6-digit 2FA OTP)
+// POST /api/auth/login (Step 1: Verify credentials & send/issue 6-digit 2FA OTP)
 router.post("/login", async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -138,10 +143,36 @@ router.post("/login", async (req, res) => {
     user.otp_expires = new Date(Date.now() + 10 * 60 * 1000);
     await user.save();
 
-    res.json({
-      message: "OTP generated for 2FA verification",
+    const shouldSendEmail = isEmailConfigured() && !isDemoEmail(user.email);
+
+    if (shouldSendEmail) {
+      try {
+        await sendOtpEmail({
+          to: user.email,
+          fullName: user.full_name,
+          otp,
+        });
+
+        return res.json({
+          message: `A 6-digit verification code has been sent to ${user.email}.`,
+          email: user.email,
+          requires2FA: true,
+          delivery: "email",
+        });
+      } catch (mailErr) {
+        console.error("2FA email send failed:", mailErr.message);
+        return res.status(502).json({
+          message: "Could not send 2FA email. Check Gmail SMTP settings and try again.",
+        });
+      }
+    }
+
+    return res.json({
+      message: "Demo 2FA code generated.",
       email: user.email,
-      demo_otp: otp, // Remove in production when SMTP/SMS is wired
+      requires2FA: true,
+      delivery: "demo",
+      demo_otp: otp,
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -155,7 +186,7 @@ router.post("/verify-otp", async (req, res) => {
     const user = await User.findOne({ email: String(email || "").trim().toLowerCase() }).populate(
       "active_plan_id"
     );
-    if (!user || !user.otp_code || user.otp_code !== String(otp)) {
+    if (!user || !user.otp_code || user.otp_code !== String(otp || "").trim()) {
       return res.status(400).json({ message: "Invalid OTP" });
     }
     if (user.otp_expires && user.otp_expires < new Date()) {

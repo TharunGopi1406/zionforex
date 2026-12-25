@@ -19,6 +19,7 @@ export default function AuthPage() {
   // 2FA state
   const [pendingEmail, setPendingEmail] = useState('');
   const [expectedOtp, setExpectedOtp] = useState('');
+  const [otpDelivery, setOtpDelivery] = useState('demo'); // 'email' | 'demo'
   const [otpInput, setOtpInput] = useState('');
 
   const handleLoginSubmit = async (e) => {
@@ -34,7 +35,8 @@ export default function AuthPage() {
     }
 
     setPendingEmail(res.email);
-    setExpectedOtp(res.otpCode);
+    setExpectedOtp(res.otpCode || '');
+    setOtpDelivery(res.delivery || (res.otpCode ? 'demo' : 'email'));
     setOtpInput('');
     setStep('2fa');
   };
@@ -72,7 +74,8 @@ export default function AuthPage() {
     }
 
     setPendingEmail(res.email);
-    setExpectedOtp(res.otpCode);
+    setExpectedOtp(res.otpCode || '');
+    setOtpDelivery(res.delivery || (res.otpCode ? 'demo' : 'email'));
     setOtpInput('');
     setStep('2fa');
   };
@@ -239,14 +242,35 @@ export default function AuthPage() {
               <div>
                 <strong>Two-Factor Verification</strong>
                 <p style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
-                  Enter the 6-digit security code for <b>{pendingEmail}</b>.
+                  {otpDelivery === 'email'
+                    ? <>Enter the 6-digit security code emailed to <b>{pendingEmail}</b>.</>
+                    : <>Enter the 6-digit security code for <b>{pendingEmail}</b>.</>}
                 </p>
               </div>
             </div>
 
-            <div className="otp-demo-pill">
-              Demo 2FA Code: <strong>{expectedOtp}</strong>
-            </div>
+            {otpDelivery === 'email' ? (
+              <div
+                style={{
+                  background: '#eff6ff',
+                  border: '1px solid #bfdbfe',
+                  color: '#1e40af',
+                  borderRadius: 10,
+                  padding: '10px 12px',
+                  fontSize: 12.5,
+                  textAlign: 'center',
+                }}
+              >
+                Verification code sent! Check your inbox (and spam folder) for an email from{' '}
+                <strong>Zion Forex Security</strong>.
+              </div>
+            ) : (
+              expectedOtp && (
+                <div className="otp-demo-pill">
+                  Demo 2FA Code: <strong>{expectedOtp}</strong>
+                </div>
+              )
+            )}
 
             {error && <div className="auth-error">{error}</div>}
 
@@ -256,11 +280,12 @@ export default function AuthPage() {
                 <KeyRound size={16} color="#64748b" />
                 <input
                   type="text"
+                  inputMode="numeric"
                   maxLength={6}
                   required
                   placeholder="Enter 6-digit OTP"
                   value={otpInput}
-                  onChange={(e) => setOtpInput(e.target.value)}
+                  onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   style={{ letterSpacing: 4, fontWeight: 700 }}
                 />
               </div>
@@ -280,6 +305,9 @@ export default function AuthPage() {
               className="btn-outline"
               onClick={() => {
                 setStep('credentials');
+                setExpectedOtp('');
+                setOtpDelivery('demo');
+                setOtpInput('');
                 setError('');
               }}
             >

@@ -65,6 +65,10 @@ export const api = {
 
   // Subscriptions
   getPlans: () => request("/subscriptions"),
+  createPlan: (payload) =>
+    request("/subscriptions", { method: "POST", body: JSON.stringify(payload) }),
+  updatePlan: (id, payload) =>
+    request(`/subscriptions/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
   activatePlan: (planId) => request(`/subscriptions/activate/${planId}`, { method: "POST" }),
 
   // Alerts & Notifications
@@ -78,6 +82,9 @@ export const api = {
     request("/alerts/notifications/read-all", { method: "PATCH" }),
 
   // Support & Admin
+  getServiceCharges: () => request("/support-admin/charges"),
+  updateServiceCharge: (payload) =>
+    request("/support-admin/charges", { method: "PUT", body: JSON.stringify(payload) }),
   getTickets: () => request("/support-admin/tickets"),
   createTicket: (payload) =>
     request("/support-admin/tickets", { method: "POST", body: JSON.stringify(payload) }),

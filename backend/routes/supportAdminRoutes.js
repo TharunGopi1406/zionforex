@@ -4,6 +4,7 @@ const SupportTicket = require("../models/SupportTicket");
 const User = require("../models/User");
 const AuditLog = require("../models/AuditLog");
 const ExchangeRequest = require("../models/ExchangeRequest");
+const ServiceCharge = require("../models/ServiceCharge");
 const { protect, authorize } = require("../middleware/authMiddleware");
 
 const router = express.Router();
@@ -74,6 +75,82 @@ async function syncUserLifecycle(user) {
   if (dirty) await user.save();
   return user;
 }
+
+// --- SERVICE CHARGES ---
+router.get("/charges", protect, async (req, res) => {
+  try {
+    let charges = await ServiceCharge.find().sort({ createdAt: 1 });
+    if (charges.length === 0) {
+      const defaultCharge = await ServiceCharge.create({
+        charge_name: "Standard Forex Processing Fee",
+        charge_type: "flat",
+        charge_value: 50,
+        is_active: true,
+      });
+      charges = [defaultCharge];
+    }
+    res.json(charges);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.put("/charges", protect, authorize("admin"), async (req, res) => {
+  try {
+    const { _id, charge_name, charge_type, charge_value, is_active } = req.body;
+    const cleanName = String(charge_name || "Standard Forex Processing Fee").trim();
+    const cleanType = String(charge_type || "flat").trim().toLowerCase();
+    const cleanValue = Number(charge_value);
+
+    if (!["flat", "percentage"].includes(cleanType)) {
+      return res.status(400).json({ message: "Charge type must be 'flat' or 'percentage'." });
+    }
+    if (!Number.isFinite(cleanValue) || cleanValue < 0) {
+      return res.status(400).json({ message: "Charge value must be a non-negative number." });
+    }
+    if (cleanType === "percentage" && cleanValue > 100) {
+      return res.status(400).json({ message: "Percentage charge cannot exceed 100%." });
+    }
+
+    let charge = null;
+    if (_id && mongoose.Types.ObjectId.isValid(_id)) {
+      charge = await ServiceCharge.findById(_id);
+    }
+    if (!charge) {
+      charge = await ServiceCharge.findOne().sort({ createdAt: 1 });
+    }
+
+    if (charge) {
+      charge.charge_name = cleanName;
+      charge.charge_type = cleanType;
+      charge.charge_value = cleanValue;
+      if (is_active !== undefined) charge.is_active = Boolean(is_active);
+      await charge.save();
+    } else {
+      charge = await ServiceCharge.create({
+        charge_name: cleanName,
+        charge_type: cleanType,
+        charge_value: cleanValue,
+        is_active: is_active !== undefined ? Boolean(is_active) : true,
+      });
+    }
+
+    await AuditLog.create({
+      actor: `${req.user.full_name} (${req.user.role})`,
+      event_type: "SERVICE_CHARGE_UPDATED",
+      detail: `${charge.charge_name}: ${
+        charge.charge_type === "percentage"
+          ? `${charge.charge_value}%`
+          : `₹${charge.charge_value}`
+      }`,
+      ip: getClientIp(req),
+    });
+
+    res.json(charge);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
 
 // --- SUPPORT TICKETS ---
 router.get("/tickets", protect, async (req, res) => {

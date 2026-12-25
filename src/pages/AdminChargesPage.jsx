@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Sliders, Save } from 'lucide-react';
 import { useApp } from '../shared/context/AppContext';
+import { api } from '../shared/services/api';
 
 export default function AdminChargesPage() {
   const { serviceCharges, setServiceCharges, plans, showToast } = useApp();
@@ -14,23 +15,54 @@ export default function AdminChargesPage() {
   const [chargeName, setChargeName] = useState(currentCharge.charge_name);
   const [chargeType, setChargeType] = useState(currentCharge.charge_type);
   const [chargeValue, setChargeValue] = useState(currentCharge.charge_value);
+  const [saving, setSaving] = useState(false);
 
-  const handleSave = (e) => {
+  useEffect(() => {
+    setChargeName(currentCharge.charge_name || 'Standard Forex Processing Fee');
+    setChargeType(currentCharge.charge_type || 'flat');
+    setChargeValue(currentCharge.charge_value ?? 50);
+  }, [
+    currentCharge._id,
+    currentCharge.charge_name,
+    currentCharge.charge_type,
+    currentCharge.charge_value,
+  ]);
+
+  const handleSave = async (e) => {
     e.preventDefault();
     const numericVal = Number(chargeValue);
-    if (isNaN(numericVal) || numericVal < 0) {
+    if (!Number.isFinite(numericVal) || numericVal < 0) {
       showToast('Please enter a valid non-negative charge value.');
       return;
     }
-    setServiceCharges([
-      {
-        ...currentCharge,
-        charge_name: chargeName.trim() || 'Standard Forex Processing Fee',
-        charge_type: chargeType,
-        charge_value: numericVal,
-      },
-    ]);
-    showToast('Service charge rule updated across calculators.');
+    if (chargeType === 'percentage' && numericVal > 100) {
+      showToast('Percentage charge cannot exceed 100%.');
+      return;
+    }
+
+    const payload = {
+      _id: currentCharge._id,
+      charge_name: chargeName.trim() || 'Standard Forex Processing Fee',
+      charge_type: chargeType,
+      charge_value: numericVal,
+    };
+
+    if (!localStorage.getItem('zion_token')) {
+      setServiceCharges([{ ...currentCharge, ...payload }]);
+      showToast('Service charge rule updated locally.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const saved = await api.updateServiceCharge(payload);
+      setServiceCharges([saved]);
+      showToast('Service charge rule saved to MongoDB and synced across calculators.');
+    } catch (err) {
+      showToast(err.message || 'Could not save service charge rule.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -80,6 +112,7 @@ export default function AdminChargesPage() {
                 <input
                   type="number"
                   min="0"
+                  max={chargeType === 'percentage' ? '100' : undefined}
                   step="any"
                   className="input-control"
                   value={chargeValue}
@@ -88,8 +121,13 @@ export default function AdminChargesPage() {
               </div>
             </div>
 
-            <button type="submit" className="btn-primary" style={{ width: 'fit-content' }}>
-              <Save size={15} /> Save Service Charge Rule
+            <button
+              type="submit"
+              disabled={saving}
+              className="btn-primary"
+              style={{ width: 'fit-content', opacity: saving ? 0.75 : 1 }}
+            >
+              <Save size={15} /> {saving ? 'Saving...' : 'Save Service Charge Rule'}
             </button>
           </form>
         </section>

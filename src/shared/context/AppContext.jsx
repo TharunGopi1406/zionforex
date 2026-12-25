@@ -120,17 +120,18 @@ export function AppProvider({ children }) {
     setTimeout(() => setToast(''), 3200);
   }, []);
 
-  // Sync user data, plans, enquiries, alerts & notifications from MongoDB Atlas
+  // Sync user data, plans, charges, enquiries, alerts & notifications from MongoDB Atlas
   const syncBackendData = useCallback(async (userObj = null) => {
     const token = localStorage.getItem('zion_token');
     if (!token) return;
 
-    const [meRes, plansRes, exRes, alertsRes, notifRes] = await Promise.allSettled([
+    const [meRes, plansRes, exRes, alertsRes, notifRes, chargesRes] = await Promise.allSettled([
       userObj ? Promise.resolve(userObj) : api.getMe(),
       api.getPlans(),
       api.getExchanges(),
       api.getAlerts(),
       api.getNotifications(),
+      api.getServiceCharges(),
     ]);
 
     let resolvedUser = userObj;
@@ -174,6 +175,10 @@ export function AppProvider({ children }) {
 
     if (notifRes.status === 'fulfilled' && Array.isArray(notifRes.value)) {
       setNotifications(notifRes.value.map(normalizeNotification));
+    }
+
+    if (chargesRes.status === 'fulfilled' && Array.isArray(chargesRes.value) && chargesRes.value.length) {
+      setServiceCharges(chargesRes.value);
     }
 
     if (resolvedUser?.role === 'admin' || resolvedUser?.role === 'employee') {

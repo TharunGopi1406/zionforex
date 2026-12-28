@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { Search, Bell, TrendingUp, ClipboardList, Users, Compass, X } from 'lucide-react';
+import { Search, Bell, TrendingUp, ClipboardList, Users, Compass, X, Menu } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 
@@ -16,7 +16,7 @@ const CUSTOMER_PAGES = [
   { label: 'Help & Support', path: '/support' },
 ];
 
-export default function Topbar() {
+export default function Topbar({ onMenuClick = () => {} }) {
   const {
     currentUser,
     unreadCount,
@@ -183,175 +183,185 @@ export default function Topbar() {
 
   return (
     <header className="topbar">
-      <div className="search-box" ref={boxRef} style={{ position: 'relative' }}>
-        <Search size={16} color="#64748b" />
-        <input
-          type="text"
-          placeholder="Search currencies, enquiries..."
-          value={searchQuery}
-          onFocus={() => setOpen(true)}
-          onChange={(e) => {
-            setSearchQuery(e.target.value);
-            setOpen(true);
-          }}
-          onKeyDown={handleKeyDown}
-        />
-        {searchQuery && (
-          <button
-            type="button"
-            onClick={() => {
-              setSearchQuery('');
-              setOpen(false);
-            }}
-            title="Clear search"
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: '#94a3b8',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              padding: 2,
-            }}
-          >
-            <X size={14} />
-          </button>
-        )}
+      <div className="topbar-left">
+        <button
+          type="button"
+          className="menu-toggle-btn"
+          onClick={onMenuClick}
+          aria-label="Open navigation menu"
+        >
+          <Menu size={20} />
+        </button>
 
-        {open && q && (
-          <div
-            style={{
-              position: 'absolute',
-              top: 'calc(100% + 8px)',
-              left: 0,
-              minWidth: '100%',
-              width: 360,
-              maxWidth: '90vw',
-              maxHeight: 380,
-              overflowY: 'auto',
-              background: '#ffffff',
-              border: '1px solid #e2e8f0',
-              borderRadius: 12,
-              boxShadow: '0 12px 28px rgba(15, 23, 42, 0.14)',
-              padding: 6,
-              zIndex: 1000,
+        <div className="search-box" ref={boxRef} style={{ position: 'relative' }}>
+          <Search size={16} color="#64748b" style={{ flexShrink: 0 }} />
+          <input
+            type="text"
+            placeholder="Search currencies, enquiries..."
+            value={searchQuery}
+            onFocus={() => setOpen(true)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setOpen(true);
             }}
-          >
-            {totalMatches === 0 ? (
-              <div style={{ padding: '14px 12px', fontSize: 13, color: '#64748b', textAlign: 'center' }}>
-                No results for &ldquo;{searchQuery.trim()}&rdquo;
-              </div>
-            ) : (
-              <>
-                {results.currencies.length > 0 && (
-                  <div>
-                    <div style={sectionLabelStyle}>
-                      <TrendingUp size={12} /> Currencies
-                    </div>
-                    {results.currencies.map((c) => (
-                      <button
-                        key={c._id || c.currency_code}
-                        type="button"
-                        style={itemStyle}
-                        onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
-                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                        onClick={() => goCurrency(c.currency_code)}
-                      >
-                        <span>
-                          <strong>
-                            {c.flag} {c.currency_code}
-                          </strong>{' '}
-                          <span style={{ color: '#64748b', fontSize: 12 }}>— {c.currency_name}</span>
-                        </span>
-                        <span style={{ fontWeight: 600, fontSize: 12, color: '#2563eb' }}>
-                          ₹{Number(c.current_rate || 0).toFixed(2)}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+            onKeyDown={handleKeyDown}
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setOpen(false);
+              }}
+              title="Clear search"
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: '#94a3b8',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                padding: 2,
+              }}
+            >
+              <X size={14} />
+            </button>
+          )}
 
-                {results.enquiries.length > 0 && (
-                  <div style={{ marginTop: 4 }}>
-                    <div style={sectionLabelStyle}>
-                      <ClipboardList size={12} /> Enquiries
-                    </div>
-                    {results.enquiries.map((r) => (
-                      <button
-                        key={r._id || r.reference_number}
-                        type="button"
-                        style={itemStyle}
-                        onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
-                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                        onClick={() => goEnquiry(r.reference_number)}
-                      >
-                        <span>
-                          <strong>{r.reference_number}</strong>{' '}
-                          <span style={{ color: '#64748b', fontSize: 12 }}>
-                            {r.from_currency} → {r.to_currency}
+          {open && q && (
+            <div
+              className="search-dropdown"
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 8px)',
+                left: 0,
+                width: 'min(360px, calc(100vw - 32px))',
+                maxHeight: 380,
+                overflowY: 'auto',
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                borderRadius: 12,
+                boxShadow: '0 12px 28px rgba(15, 23, 42, 0.14)',
+                padding: 6,
+                zIndex: 1000,
+              }}
+            >
+              {totalMatches === 0 ? (
+                <div style={{ padding: '14px 12px', fontSize: 13, color: '#64748b', textAlign: 'center' }}>
+                  No results for &ldquo;{searchQuery.trim()}&rdquo;
+                </div>
+              ) : (
+                <>
+                  {results.currencies.length > 0 && (
+                    <div>
+                      <div style={sectionLabelStyle}>
+                        <TrendingUp size={12} /> Currencies
+                      </div>
+                      {results.currencies.map((c) => (
+                        <button
+                          key={c._id || c.currency_code}
+                          type="button"
+                          style={itemStyle}
+                          onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                          onClick={() => goCurrency(c.currency_code)}
+                        >
+                          <span>
+                            <strong>
+                              {c.flag} {c.currency_code}
+                            </strong>{' '}
+                            <span style={{ color: '#64748b', fontSize: 12 }}>— {c.currency_name}</span>
                           </span>
-                        </span>
-                        <span style={{ fontSize: 11, fontWeight: 600, color: '#475569' }}>
-                          {r.request_status}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {results.users.length > 0 && (
-                  <div style={{ marginTop: 4 }}>
-                    <div style={sectionLabelStyle}>
-                      <Users size={12} /> Accounts
-                    </div>
-                    {results.users.map((u) => (
-                      <button
-                        key={u._id || u.email}
-                        type="button"
-                        style={itemStyle}
-                        onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
-                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                        onClick={() => goUser(u)}
-                      >
-                        <span>
-                          <strong>{u.full_name}</strong>{' '}
-                          <span style={{ color: '#64748b', fontSize: 12 }}>
-                            {u.customer_id ? `${u.customer_id} · ` : ''}
-                            {u.email}
+                          <span style={{ fontWeight: 600, fontSize: 12, color: '#2563eb' }}>
+                            ₹{Number(c.current_rate || 0).toFixed(2)}
                           </span>
-                        </span>
-                        <span style={{ fontSize: 11, textTransform: 'capitalize', color: '#475569' }}>
-                          {u.role}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {results.pages.length > 0 && (
-                  <div style={{ marginTop: 4 }}>
-                    <div style={sectionLabelStyle}>
-                      <Compass size={12} /> Pages
+                        </button>
+                      ))}
                     </div>
-                    {results.pages.map((p) => (
-                      <button
-                        key={p.path}
-                        type="button"
-                        style={itemStyle}
-                        onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
-                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                        onClick={() => goPage(p.path)}
-                      >
-                        <span>{p.label}</span>
-                        <span style={{ fontSize: 11, color: '#2563eb' }}>Open →</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        )}
+                  )}
+
+                  {results.enquiries.length > 0 && (
+                    <div style={{ marginTop: 4 }}>
+                      <div style={sectionLabelStyle}>
+                        <ClipboardList size={12} /> Enquiries
+                      </div>
+                      {results.enquiries.map((r) => (
+                        <button
+                          key={r._id || r.reference_number}
+                          type="button"
+                          style={itemStyle}
+                          onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                          onClick={() => goEnquiry(r.reference_number)}
+                        >
+                          <span>
+                            <strong>{r.reference_number}</strong>{' '}
+                            <span style={{ color: '#64748b', fontSize: 12 }}>
+                              {r.from_currency} → {r.to_currency}
+                            </span>
+                          </span>
+                          <span style={{ fontSize: 11, fontWeight: 600, color: '#475569' }}>
+                            {r.request_status}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {results.users.length > 0 && (
+                    <div style={{ marginTop: 4 }}>
+                      <div style={sectionLabelStyle}>
+                        <Users size={12} /> Accounts
+                      </div>
+                      {results.users.map((u) => (
+                        <button
+                          key={u._id || u.email}
+                          type="button"
+                          style={itemStyle}
+                          onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                          onClick={() => goUser(u)}
+                        >
+                          <span>
+                            <strong>{u.full_name}</strong>{' '}
+                            <span style={{ color: '#64748b', fontSize: 12 }}>
+                              {u.customer_id ? `${u.customer_id} · ` : ''}
+                              {u.email}
+                            </span>
+                          </span>
+                          <span style={{ fontSize: 11, textTransform: 'capitalize', color: '#475569' }}>
+                            {u.role}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {results.pages.length > 0 && (
+                    <div style={{ marginTop: 4 }}>
+                      <div style={sectionLabelStyle}>
+                        <Compass size={12} /> Pages
+                      </div>
+                      {results.pages.map((p) => (
+                        <button
+                          key={p.path}
+                          type="button"
+                          style={itemStyle}
+                          onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                          onClick={() => goPage(p.path)}
+                        >
+                          <span>{p.label}</span>
+                          <span style={{ fontSize: 11, color: '#2563eb' }}>Open →</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="topbar-right">

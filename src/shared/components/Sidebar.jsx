@@ -20,11 +20,12 @@ import {
   Activity,
   ChevronRight,
   LogOut,
+  X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { isModuleEnabled } from '../moduleFlags';
 
-export default function Sidebar() {
+export default function Sidebar({ mobileOpen = false, onClose = () => {} }) {
   const { currentUser, logout, unreadCount } = useApp();
   const navigate = useNavigate();
   const role = currentUser ? currentUser.role : 'customer';
@@ -68,18 +69,29 @@ export default function Sidebar() {
   );
 
   const handleLogout = () => {
+    onClose();
     logout();
     navigate('/login');
   };
 
   return (
-    <aside className="sidebar">
+    <aside className={'sidebar ' + (mobileOpen ? 'open' : '')}>
       <div className="brand-box">
-        <div className="brand-logo">ZF</div>
-        <div>
-          <div className="brand-title">Zion Forex</div>
-          <div className="brand-sub">Exchange Smarter</div>
+        <div className="brand-box-left">
+          <div className="brand-logo">ZF</div>
+          <div>
+            <div className="brand-title">Zion Forex</div>
+            <div className="brand-sub">Exchange Smarter</div>
+          </div>
         </div>
+        <button
+          type="button"
+          className="sidebar-close-btn"
+          onClick={onClose}
+          aria-label="Close navigation menu"
+        >
+          <X size={18} />
+        </button>
       </div>
 
       <nav className="nav-list">
@@ -90,6 +102,7 @@ export default function Sidebar() {
               key={item.to}
               to={item.to}
               end={item.to === '/'}
+              onClick={onClose}
               className={({ isActive }) => 'nav-item ' + (isActive ? 'active' : '')}
             >
               <span className="nav-item-left">
@@ -109,14 +122,14 @@ export default function Sidebar() {
               <Crown size={22} color="#fbbf24" />
               <h4>Go Premium!</h4>
               <p>Get up to 15% off service charges, priority support & more rate alerts.</p>
-              <NavLink to="/subscriptions" className="btn-gold">
+              <NavLink to="/subscriptions" className="btn-gold" onClick={onClose}>
                 View Plans →
               </NavLink>
             </div>
           )}
 
           {isModuleEnabled('support') && (
-            <NavLink to="/support" className="help-mini">
+            <NavLink to="/support" className="help-mini" onClick={onClose}>
               <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                 <Headphones size={16} color="#93c5fd" />
                 <span>

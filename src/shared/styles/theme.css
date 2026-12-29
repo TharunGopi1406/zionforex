@@ -1758,5 +1758,9 @@ button {
     transition-duration: 0.01ms !important;
   }
 }
+.auth-input-wrap input[type="password"]::-ms-reveal,
+.auth-input-wrap input[type="password"]::-ms-clear {
+  display: none;
+}
 
 /* === ZION POLISH END === */

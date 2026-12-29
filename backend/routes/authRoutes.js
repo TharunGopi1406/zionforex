@@ -8,12 +8,15 @@ const {
   isEmailConfigured,
   isDemoEmail,
   sendOtpEmail,
+  sendPasswordResetOtpEmail,
 } = require("../services/emailService");
 
 const router = express.Router();
 
 const generateToken = (id) =>
   jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: "7d" });
+
+const getResetSecret = () => `${process.env.JWT_SECRET}_pwd_reset`;
 
 const getClientIp = (req) =>
   String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
@@ -179,14 +182,20 @@ router.post("/login", async (req, res) => {
   }
 });
 
-// POST /api/auth/verify-otp (Step 2: Verify 6-digit OTP & return JWT)
+// POST /api/auth/verify-otp (Step 2: Verify 6-digit login OTP & return JWT)
 router.post("/verify-otp", async (req, res) => {
   try {
     const { email, otp } = req.body;
+    const cleanOtp = String(otp || "").trim();
     const user = await User.findOne({ email: String(email || "").trim().toLowerCase() }).populate(
       "active_plan_id"
     );
-    if (!user || !user.otp_code || user.otp_code !== String(otp || "").trim()) {
+    if (
+      !user ||
+      !user.otp_code ||
+      user.otp_code.startsWith("RST:") ||
+      user.otp_code !== cleanOtp
+    ) {
       return res.status(400).json({ message: "Invalid OTP" });
     }
     if (user.otp_expires && user.otp_expires < new Date()) {
@@ -209,6 +218,168 @@ router.post("/verify-otp", async (req, res) => {
     delete safeUser.password;
 
     res.json({ token: generateToken(user._id), user: safeUser });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// POST /api/auth/forgot-password (Step 1: Send 6-digit password reset OTP)
+router.post("/forgot-password", async (req, res) => {
+  try {
+    const cleanEmail = String(req.body.email || "").trim().toLowerCase();
+    if (!cleanEmail) {
+      return res.status(400).json({ message: "Please enter your registered email address." });
+    }
+
+    const user = await User.findOne({ email: cleanEmail });
+    if (!user) {
+      return res.status(404).json({ message: "No account found with this email address." });
+    }
+    if (user.account_status === "suspended") {
+      return res.status(403).json({ message: "Account is suspended. Contact support." });
+    }
+
+    const otp = String(Math.floor(100000 + Math.random() * 900000));
+    user.otp_code = `RST:${otp}`;
+    user.otp_expires = new Date(Date.now() + 10 * 60 * 1000);
+    await user.save();
+
+    const shouldSendEmail = isEmailConfigured() && !isDemoEmail(user.email);
+
+    if (shouldSendEmail) {
+      try {
+        await sendPasswordResetOtpEmail({
+          to: user.email,
+          fullName: user.full_name,
+          otp,
+        });
+
+        await AuditLog.create({
+          actor: `${user.full_name} (${user.role})`,
+          event_type: "PASSWORD_RESET_REQUESTED",
+          detail: `${user.customer_id || user.email} requested a password reset OTP via email`,
+          ip: getClientIp(req),
+        }).catch((logErr) => console.error("Audit log failed:", logErr.message));
+
+        return res.json({
+          message: `A 6-digit password reset code has been sent to ${user.email}.`,
+          email: user.email,
+          delivery: "email",
+        });
+      } catch (mailErr) {
+        user.otp_code = null;
+        user.otp_expires = null;
+        await user.save();
+        console.error("Password reset email failed:", mailErr.message);
+        return res.status(502).json({
+          message: "Could not send reset email. Check Gmail SMTP settings and try again.",
+        });
+      }
+    }
+
+    await AuditLog.create({
+      actor: `${user.full_name} (${user.role})`,
+      event_type: "PASSWORD_RESET_REQUESTED",
+      detail: `${user.customer_id || user.email} requested a demo password reset OTP`,
+      ip: getClientIp(req),
+    }).catch((logErr) => console.error("Audit log failed:", logErr.message));
+
+    return res.json({
+      message: "Demo password reset code generated.",
+      email: user.email,
+      delivery: "demo",
+      demo_otp: otp,
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// POST /api/auth/verify-reset-otp (Step 2: Verify reset OTP & return short-lived reset token)
+router.post("/verify-reset-otp", async (req, res) => {
+  try {
+    const cleanEmail = String(req.body.email || "").trim().toLowerCase();
+    const cleanOtp = String(req.body.otp || "").trim();
+
+    if (!cleanEmail || !/^\d{6}$/.test(cleanOtp)) {
+      return res.status(400).json({ message: "Enter a valid 6-digit reset code." });
+    }
+
+    const user = await User.findOne({ email: cleanEmail });
+    if (!user || !user.otp_code || user.otp_code !== `RST:${cleanOtp}`) {
+      return res.status(400).json({ message: "Invalid reset code." });
+    }
+    if (user.otp_expires && user.otp_expires < new Date()) {
+      return res.status(400).json({ message: "Reset code has expired. Please request a new one." });
+    }
+
+    user.otp_code = null;
+    user.otp_expires = null;
+    await user.save();
+
+    const resetToken = jwt.sign(
+      {
+        id: user._id,
+        purpose: "password_reset",
+        pwdSig: user.password.slice(-12),
+      },
+      getResetSecret(),
+      { expiresIn: "10m" }
+    );
+
+    res.json({
+      message: "Code verified. You can now set a new password.",
+      resetToken,
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// POST /api/auth/reset-password (Step 3: Save new password using single-use reset token)
+router.post("/reset-password", async (req, res) => {
+  try {
+    const { resetToken, newPassword } = req.body;
+    if (!resetToken) {
+      return res.status(400).json({ message: "Reset session missing. Please verify your code again." });
+    }
+    if (!newPassword || String(newPassword).length < 6) {
+      return res.status(400).json({ message: "New password must be at least 6 characters." });
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(resetToken, getResetSecret());
+    } catch {
+      return res.status(400).json({ message: "Reset session expired. Please request a new code." });
+    }
+
+    if (decoded.purpose !== "password_reset") {
+      return res.status(400).json({ message: "Invalid reset token." });
+    }
+
+    const user = await User.findById(decoded.id);
+    if (!user) return res.status(404).json({ message: "User not found." });
+    if (user.account_status === "suspended") {
+      return res.status(403).json({ message: "Account is suspended." });
+    }
+    if (decoded.pwdSig !== user.password.slice(-12)) {
+      return res.status(400).json({ message: "This reset link has already been used." });
+    }
+
+    user.password = await bcrypt.hash(String(newPassword), 10);
+    user.otp_code = null;
+    user.otp_expires = null;
+    await user.save();
+
+    await AuditLog.create({
+      actor: `${user.full_name} (${user.role})`,
+      event_type: "PASSWORD_RESET_COMPLETED",
+      detail: `${user.customer_id || user.email} reset account password via email OTP`,
+      ip: getClientIp(req),
+    }).catch((logErr) => console.error("Audit log failed:", logErr.message));
+
+    res.json({ message: "Password updated successfully. You can now sign in." });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

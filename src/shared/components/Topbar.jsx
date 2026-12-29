@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 
 const CUSTOMER_PAGES = [
-  { label: 'Dashboard', path: '/' },
+  { label: 'Dashboard', path: '/dashboard' },
   { label: 'Currency Monitoring', path: '/currencies' },
   { label: 'My Watchlist', path: '/watchlist' },
   { label: 'Exchange Enquiry', path: '/exchange' },

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ShieldCheck,
   Lock,
@@ -18,8 +18,11 @@ import { api } from '../shared/services/api';
 export default function AuthPage() {
   const { verifyCredentials, verifyOtpLogin, registerCustomer } = useApp();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
-  const [mode, setMode] = useState('login'); // 'login' | 'register'
+  const [mode, setMode] = useState(
+    searchParams.get('mode') === 'register' ? 'register' : 'login'
+  ); // 'login' | 'register'
   // 'credentials' | '2fa' | 'forgot-email' | 'forgot-otp' | 'forgot-new-password'
   const [step, setStep] = useState('credentials');
   const [email, setEmail] = useState('');
@@ -97,7 +100,7 @@ export default function AuthPage() {
       return;
     }
 
-    navigate('/', { replace: true });
+    navigate('/dashboard', { replace: true });
   };
 
   const handleRegisterSubmit = async (e) => {
@@ -249,6 +252,19 @@ export default function AuthPage() {
   return (
     <div className="auth-page">
       <div className="auth-card">
+        <Link
+          to="/"
+          style={{
+            display: 'inline-block',
+            fontSize: 12.5,
+            fontWeight: 600,
+            color: '#2563eb',
+            marginBottom: 14,
+          }}
+        >
+          ← Back to Home
+        </Link>
+
         <div className="auth-brand">
           <div className="brand-logo" style={{ width: 44, height: 44, fontSize: 20 }}>
             ZF

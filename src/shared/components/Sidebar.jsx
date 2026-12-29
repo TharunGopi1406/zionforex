@@ -1,4 +1,4 @@
-import { NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   TrendingUp,
@@ -31,7 +31,7 @@ export default function Sidebar({ mobileOpen = false, onClose = () => {} }) {
   const role = currentUser ? currentUser.role : 'customer';
 
   const customerLinks = [
-    { to: '/', label: 'Dashboard', icon: LayoutDashboard },
+    { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/currencies', label: 'Currency Monitoring', icon: TrendingUp, modules: ['currencies'] },
     { to: '/watchlist', label: 'My Watchlist', icon: Star, modules: ['watchlist'] },
     { to: '/exchange', label: 'Exchange Enquiry', icon: ArrowLeftRight, modules: ['exchange'] },
@@ -44,7 +44,7 @@ export default function Sidebar({ mobileOpen = false, onClose = () => {} }) {
   ];
 
   const employeeLinks = [
-    { to: '/', label: 'Staff Dashboard', icon: LayoutDashboard },
+    { to: '/dashboard', label: 'Staff Dashboard', icon: LayoutDashboard },
     { to: '/employee/enquiries', label: 'Assigned Enquiries', icon: ClipboardList, modules: ['enquiries', 'my-requests', 'exchange'] },
     { to: '/alerts', label: 'Triggered Alerts', icon: BellRing, modules: ['alerts'] },
     { to: '/employee/tickets', label: 'Support Tickets', icon: Ticket, modules: ['support', 'tickets'] },
@@ -52,7 +52,7 @@ export default function Sidebar({ mobileOpen = false, onClose = () => {} }) {
   ];
 
   const adminLinks = [
-    { to: '/', label: 'Admin Dashboard', icon: LayoutDashboard },
+    { to: '/dashboard', label: 'Admin Dashboard', icon: LayoutDashboard },
     { to: '/admin/workload', label: 'Staff & Enquiries', icon: UserCheck },
     { to: '/admin/charges', label: 'Service Charges', icon: Sliders, modules: ['charges'] },
     { to: '/admin/plans', label: 'Subscription Plans', icon: CreditCard, modules: ['subscriptions', 'plans'] },
@@ -77,13 +77,13 @@ export default function Sidebar({ mobileOpen = false, onClose = () => {} }) {
   return (
     <aside className={'sidebar ' + (mobileOpen ? 'open' : '')}>
       <div className="brand-box">
-        <div className="brand-box-left">
+        <Link to="/" className="brand-box-left" onClick={onClose} title="Go to Home Page">
           <div className="brand-logo">ZF</div>
           <div>
             <div className="brand-title">Zion Forex</div>
             <div className="brand-sub">Exchange Smarter</div>
           </div>
-        </div>
+        </Link>
         <button
           type="button"
           className="sidebar-close-btn"
@@ -101,7 +101,7 @@ export default function Sidebar({ mobileOpen = false, onClose = () => {} }) {
             <NavLink
               key={item.to}
               to={item.to}
-              end={item.to === '/'}
+              end={item.to === '/dashboard'}
               onClick={onClose}
               className={({ isActive }) => 'nav-item ' + (isActive ? 'active' : '')}
             >

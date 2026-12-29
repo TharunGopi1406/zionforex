@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AppProvider, useApp } from "./shared/context/AppContext";
 import Layout from "./shared/components/Layout";
 import { isModuleEnabled } from "./shared/moduleFlags";
+import HomePage from "./pages/HomePage";
 import AuthPage from "./pages/AuthPage";
 import RoleHome from "./pages/RoleHome";
 import CurrenciesPage from "./pages/CurrenciesPage";
@@ -28,7 +29,7 @@ function ProtectedRoute({ children }) {
 
 function PublicOnlyRoute({ children }) {
   const { isAuthenticated } = useApp();
-  return isAuthenticated ? <Navigate to="/" replace /> : children;
+  return isAuthenticated ? <Navigate to="/dashboard" replace /> : children;
 }
 
 export default function App() {
@@ -36,9 +37,11 @@ export default function App() {
     <AppProvider>
       <BrowserRouter>
         <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/home" element={<Navigate to="/" replace />} />
           <Route path="/login" element={<PublicOnlyRoute><AuthPage /></PublicOnlyRoute>} />
           <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-            <Route path="/" element={<RoleHome />} />
+            <Route path="/dashboard" element={<RoleHome />} />
             {isModuleEnabled("currencies") && (
               <Route path="/currencies" element={<CurrenciesPage />} />
             )}

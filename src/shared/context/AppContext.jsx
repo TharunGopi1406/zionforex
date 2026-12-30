@@ -21,6 +21,14 @@ function getSavedUser() {
   }
 }
 
+function hasSavedToken() {
+  try {
+    return Boolean(localStorage.getItem('zion_token'));
+  } catch {
+    return false;
+  }
+}
+
 function formatShortDate(dateVal) {
   if (!dateVal) return 'Today';
   const d = new Date(dateVal);
@@ -94,7 +102,9 @@ function normalizeNotification(n) {
 }
 
 export function AppProvider({ children }) {
-  const [users, setUsers] = useState(DEMO_USERS);
+  const hasTokenOnBoot = hasSavedToken();
+
+  const [users, setUsers] = useState(() => (hasTokenOnBoot ? [] : DEMO_USERS));
   const [currentUser, setCurrentUser] = useState(getSavedUser);
   const [currencies, setCurrencies] = useState(INITIAL_CURRENCIES);
   const [liveMeta, setLiveMeta] = useState({
@@ -107,9 +117,16 @@ export function AppProvider({ children }) {
   const [plans, setPlans] = useState(INITIAL_SUBSCRIPTION_PLANS);
   const [activePlanId, setActivePlanId] = useState('plan_basic');
   const [serviceCharges, setServiceCharges] = useState(INITIAL_SERVICE_CHARGES);
-  const [exchangeRequests, setExchangeRequests] = useState(INITIAL_EXCHANGE_REQUESTS);
-  const [rateAlerts, setRateAlerts] = useState(INITIAL_ALERTS);
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+  const [exchangeRequests, setExchangeRequests] = useState(() =>
+    hasTokenOnBoot ? [] : INITIAL_EXCHANGE_REQUESTS
+  );
+  const [rateAlerts, setRateAlerts] = useState(() =>
+    hasTokenOnBoot ? [] : INITIAL_ALERTS
+  );
+  const [notifications, setNotifications] = useState(() =>
+    hasTokenOnBoot ? [] : INITIAL_NOTIFICATIONS
+  );
+  const [syncingData, setSyncingData] = useState(hasTokenOnBoot);
   const [searchQuery, setSearchQuery] = useState('');
   const [toast, setToast] = useState('');
 
@@ -123,77 +140,85 @@ export function AppProvider({ children }) {
   // Sync user data, plans, charges, enquiries, alerts & notifications from MongoDB Atlas
   const syncBackendData = useCallback(async (userObj = null) => {
     const token = localStorage.getItem('zion_token');
-    if (!token) return;
+    if (!token) {
+      setSyncingData(false);
+      return;
+    }
 
-    const [meRes, plansRes, exRes, alertsRes, notifRes, chargesRes] = await Promise.allSettled([
-      userObj ? Promise.resolve(userObj) : api.getMe(),
-      api.getPlans(),
-      api.getExchanges(),
-      api.getAlerts(),
-      api.getNotifications(),
-      api.getServiceCharges(),
-    ]);
+    setSyncingData(true);
+    try {
+      const [meRes, plansRes, exRes, alertsRes, notifRes, chargesRes] = await Promise.allSettled([
+        userObj ? Promise.resolve(userObj) : api.getMe(),
+        api.getPlans(),
+        api.getExchanges(),
+        api.getAlerts(),
+        api.getNotifications(),
+        api.getServiceCharges(),
+      ]);
 
-    let resolvedUser = userObj;
-    if (meRes.status === 'fulfilled' && meRes.value) {
-      resolvedUser = meRes.value;
-      setCurrentUser(resolvedUser);
-      try {
-        localStorage.setItem('zion_forex_user', JSON.stringify(resolvedUser));
-      } catch {
-        // ignore storage errors
+      let resolvedUser = userObj;
+      if (meRes.status === 'fulfilled' && meRes.value) {
+        resolvedUser = meRes.value;
+        setCurrentUser(resolvedUser);
+        try {
+          localStorage.setItem('zion_forex_user', JSON.stringify(resolvedUser));
+        } catch {
+          // ignore storage errors
+        }
+        if (Array.isArray(resolvedUser.watchlist)) {
+          setWatchlist(resolvedUser.watchlist);
+        }
       }
-      if (Array.isArray(resolvedUser.watchlist)) {
-        setWatchlist(resolvedUser.watchlist);
+
+      if (plansRes.status === 'fulfilled' && Array.isArray(plansRes.value) && plansRes.value.length) {
+        const normalizedPlans = plansRes.value.map(normalizePlan);
+        setPlans(normalizedPlans);
+        const rawPlanId =
+          resolvedUser?.active_plan_id?._id ||
+          resolvedUser?.active_plan_id ||
+          '';
+        const matchedPlan = rawPlanId
+          ? normalizedPlans.find((p) => String(p._id) === String(rawPlanId))
+          : null;
+        const defaultPlan =
+          matchedPlan ||
+          normalizedPlans.find((p) => Number(p.plan_price) === 0 || p.plan_name === 'Basic') ||
+          normalizedPlans[0];
+        setActivePlanId(defaultPlan._id);
       }
-    }
 
-    if (plansRes.status === 'fulfilled' && Array.isArray(plansRes.value) && plansRes.value.length) {
-      const normalizedPlans = plansRes.value.map(normalizePlan);
-      setPlans(normalizedPlans);
-      const rawPlanId =
-        resolvedUser?.active_plan_id?._id ||
-        resolvedUser?.active_plan_id ||
-        '';
-      const matchedPlan = rawPlanId
-        ? normalizedPlans.find((p) => String(p._id) === String(rawPlanId))
-        : null;
-      const defaultPlan =
-        matchedPlan ||
-        normalizedPlans.find((p) => Number(p.plan_price) === 0 || p.plan_name === 'Basic') ||
-        normalizedPlans[0];
-      setActivePlanId(defaultPlan._id);
-    }
+      if (exRes.status === 'fulfilled' && Array.isArray(exRes.value)) {
+        setExchangeRequests(exRes.value.map(normalizeExchange));
+      }
 
-    if (exRes.status === 'fulfilled' && Array.isArray(exRes.value)) {
-      setExchangeRequests(exRes.value.map(normalizeExchange));
-    }
+      if (alertsRes.status === 'fulfilled' && Array.isArray(alertsRes.value)) {
+        setRateAlerts(alertsRes.value);
+      }
 
-    if (alertsRes.status === 'fulfilled' && Array.isArray(alertsRes.value)) {
-      setRateAlerts(alertsRes.value);
-    }
+      if (notifRes.status === 'fulfilled' && Array.isArray(notifRes.value)) {
+        setNotifications(notifRes.value.map(normalizeNotification));
+      }
 
-    if (notifRes.status === 'fulfilled' && Array.isArray(notifRes.value)) {
-      setNotifications(notifRes.value.map(normalizeNotification));
-    }
+      if (chargesRes.status === 'fulfilled' && Array.isArray(chargesRes.value) && chargesRes.value.length) {
+        setServiceCharges(chargesRes.value);
+      }
 
-    if (chargesRes.status === 'fulfilled' && Array.isArray(chargesRes.value) && chargesRes.value.length) {
-      setServiceCharges(chargesRes.value);
-    }
-
-    if (resolvedUser?.role === 'admin' || resolvedUser?.role === 'employee') {
-      api
-        .getUsers()
-        .then((list) => {
-          if (Array.isArray(list)) setUsers(list);
-        })
-        .catch(() => {});
+      if (resolvedUser?.role === 'admin' || resolvedUser?.role === 'employee') {
+        api
+          .getUsers()
+          .then((list) => {
+            if (Array.isArray(list)) setUsers(list);
+          })
+          .catch(() => {});
+      }
+    } finally {
+      setSyncingData(false);
     }
   }, []);
 
   // Re-hydrate from MongoDB on page reload if a valid JWT is stored
   useEffect(() => {
-    if (localStorage.getItem('zion_token')) {
+    if (hasSavedToken()) {
       syncBackendData();
     }
   }, [syncBackendData]);
@@ -291,7 +316,7 @@ export function AppProvider({ children }) {
 
     if (newlyTriggered.length > 0) {
       setRateAlerts(updatedAlerts);
-      if (localStorage.getItem('zion_token')) {
+      if (hasSavedToken()) {
         newlyTriggered.forEach(({ alert, nextStatus }) => {
           if (alert._id && !String(alert._id).startsWith('alt_')) {
             api.updateAlertStatus(alert._id, nextStatus).catch(() => {});
@@ -353,6 +378,10 @@ export function AppProvider({ children }) {
       if (res.token) {
         localStorage.setItem('zion_token', res.token);
       }
+      setUsers([]);
+      setExchangeRequests([]);
+      setRateAlerts([]);
+      setNotifications([]);
       setCurrentUser(res.user);
       try {
         localStorage.setItem('zion_forex_user', JSON.stringify(res.user));
@@ -408,6 +437,11 @@ export function AppProvider({ children }) {
 
   const logout = () => {
     setCurrentUser(null);
+    setUsers([]);
+    setExchangeRequests([]);
+    setRateAlerts([]);
+    setNotifications([]);
+    setSyncingData(false);
     try {
       localStorage.removeItem('zion_forex_user');
       localStorage.removeItem('zion_token');
@@ -434,7 +468,7 @@ export function AppProvider({ children }) {
         : 'Added ' + currencyCode + ' to Watchlist'
     );
 
-    if (localStorage.getItem('zion_token')) {
+    if (hasSavedToken()) {
       try {
         const res = await api.toggleWatchlist(currencyCode);
         if (Array.isArray(res?.watchlist)) setWatchlist(res.watchlist);
@@ -459,7 +493,7 @@ export function AppProvider({ children }) {
   };
 
   const submitExchangeRequest = async (payload) => {
-    if (localStorage.getItem('zion_token')) {
+    if (hasSavedToken()) {
       try {
         const created = await api.createExchange({
           ...payload,
@@ -494,7 +528,7 @@ export function AppProvider({ children }) {
       customer_name: currentUser ? currentUser.full_name : 'Customer',
       contact_phone: payload.contact_phone || (currentUser ? currentUser.phone : ''),
       ...payload,
-      request_status: 'Pending Review',
+      request_status: 'pending',
       created_at: new Date().toLocaleDateString('en-US', {
         month: 'short',
         day: 'numeric',
@@ -512,7 +546,7 @@ export function AppProvider({ children }) {
     const prevPlanId = activePlanId;
     setActivePlanId(planId);
 
-    if (localStorage.getItem('zion_token')) {
+    if (hasSavedToken()) {
       try {
         await api.activatePlan(planId);
         setCurrentUser((prev) => {
@@ -556,6 +590,7 @@ export function AppProvider({ children }) {
         registerCustomer,
         logout,
         syncBackendData,
+        syncingData,
         currencies,
         setCurrencies,
         liveMeta,

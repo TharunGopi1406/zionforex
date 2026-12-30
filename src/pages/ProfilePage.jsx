@@ -26,6 +26,13 @@ function getDaysRemaining(val) {
   return Math.ceil((d.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
 }
 
+const ERROR_INPUT_STYLE = {
+  borderColor: "#dc2626",
+  backgroundColor: "#fef2f2",
+  color: "#991b1b",
+  boxShadow: "0 0 0 3px rgba(220, 38, 38, 0.14)",
+};
+
 export default function ProfilePage() {
   const { currentUser, setCurrentUser, setUsers, showToast } = useApp();
   const [fullName, setFullName] = useState(currentUser?.full_name || "");
@@ -34,6 +41,8 @@ export default function ProfilePage() {
 
   const [curPwd, setCurPwd] = useState("");
   const [newPwd, setNewPwd] = useState("");
+  const [curPwdError, setCurPwdError] = useState("");
+  const [newPwdError, setNewPwdError] = useState("");
   const [savingPwd, setSavingPwd] = useState(false);
 
   const [docType, setDocType] = useState("Passport");
@@ -49,7 +58,9 @@ export default function ProfilePage() {
   const docs = Array.isArray(currentUser?.kyc_documents) ? currentUser.kyc_documents : [];
   const kycStatus = currentUser?.verification_status || "pending";
   const daysLeft = getDaysRemaining(currentUser?.kyc_next_review_at);
-  const isExpired = kycStatus === "reverification_required" || (daysLeft !== null && daysLeft <= 0 && kycStatus === "approved");
+  const isExpired =
+    kycStatus === "reverification_required" ||
+    (daysLeft !== null && daysLeft <= 0 && kycStatus === "approved");
   const isDueSoon = !isExpired && kycStatus === "approved" && daysLeft !== null && daysLeft <= 30;
 
   const saveLocalUser = (u) => {
@@ -117,13 +128,42 @@ export default function ProfilePage() {
     }
   };
 
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setCurPwdError("");
+    setNewPwdError("");
+
+    if (newPwd.length < 6) {
+      setNewPwdError("New password must be at least 6 characters.");
+      return showToast("Min 6 characters.");
+    }
+
+    setSavingPwd(true);
+    try {
+      await api.changePassword({ currentPassword: curPwd, newPassword: newPwd });
+      setCurPwd("");
+      setNewPwd("");
+      showToast("Password updated.");
+    } catch (err) {
+      const msg = err.message || "Current password is incorrect.";
+      if (msg.toLowerCase().includes("new")) {
+        setNewPwdError(msg);
+      } else {
+        setCurPwdError(msg);
+      }
+      showToast(msg);
+    } finally {
+      setSavingPwd(false);
+    }
+  };
+
   return (
     <div className="dashboard-grid">
       <div className="dash-left">
         <section className="card">
           <div className="card-header">
             <h1 className="card-title" style={{ fontSize: 20 }}>
-              <User size={20} color="#2563eb" /> Profile & Security
+              <User size={20} color="#2563eb" /> Profile &amp; Security
             </h1>
             <span className={pill(isExpired ? "rejected" : kycStatus)}>
               KYC: {statusLabel(isExpired ? "reverification_required" : kycStatus)}
@@ -193,7 +233,7 @@ export default function ProfilePage() {
 
             <div className="kpi-grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
               <div>
-                <label className="field-label">Role & 2FA</label>
+                <label className="field-label">Role &amp; 2FA</label>
                 <div
                   className="input-control"
                   style={{
@@ -208,7 +248,12 @@ export default function ProfilePage() {
                 </div>
               </div>
               <div style={{ display: "flex", alignItems: "end" }}>
-                <button type="submit" disabled={savingProfile} className="btn-primary" style={{ width: "fit-content" }}>
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="btn-primary"
+                  style={{ width: "fit-content" }}
+                >
                   {savingProfile ? "Saving..." : "Save Profile"}
                 </button>
               </div>
@@ -254,9 +299,13 @@ export default function ProfilePage() {
               </div>
             </div>
             <div>
-              <div style={{ fontSize: 11, color: "#64748b", fontWeight: 600 }}>Next Re-verification</div>
+              <div style={{ fontSize: 11, color: "#64748b", fontWeight: 600 }}>
+                Next Re-verification
+              </div>
               <div style={{ fontSize: 13.5, fontWeight: 700, color: "#0f172a" }}>
-                {currentUser?.kyc_next_review_at ? formatDate(currentUser.kyc_next_review_at) : "After approval"}
+                {currentUser?.kyc_next_review_at
+                  ? formatDate(currentUser.kyc_next_review_at)
+                  : "After approval"}
               </div>
             </div>
             <div>
@@ -265,7 +314,13 @@ export default function ProfilePage() {
                 style={{
                   fontSize: 13,
                   fontWeight: 700,
-                  color: isExpired ? "#b91c1c" : isDueSoon ? "#b45309" : kycStatus === "approved" ? "#15803d" : "#475569",
+                  color: isExpired
+                    ? "#b91c1c"
+                    : isDueSoon
+                    ? "#b45309"
+                    : kycStatus === "approved"
+                    ? "#15803d"
+                    : "#475569",
                 }}
               >
                 {isExpired
@@ -297,7 +352,9 @@ export default function ProfilePage() {
               <AlertTriangle size={15} />
               {isExpired
                 ? "Your 6-month KYC period has expired. Please upload a fresh document below for re-verification."
-                : `Your KYC re-verification is due in ${daysLeft} day${daysLeft === 1 ? "" : "s"}. You can re-upload early below.`}
+                : `Your KYC re-verification is due in ${daysLeft} day${
+                    daysLeft === 1 ? "" : "s"
+                  }. You can re-upload early below.`}
             </div>
           )}
 
@@ -399,43 +456,61 @@ export default function ProfilePage() {
             <Lock size={17} color="#2563eb" /> Change Password
           </h2>
           <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (newPwd.length < 6) return showToast("Min 6 characters.");
-              setSavingPwd(true);
-              try {
-                await api.changePassword({ currentPassword: curPwd, newPassword: newPwd });
-                setCurPwd("");
-                setNewPwd("");
-                showToast("Password updated.");
-              } catch (err) {
-                showToast(err.message || "Current password incorrect.");
-              } finally {
-                setSavingPwd(false);
-              }
-            }}
+            onSubmit={handleChangePassword}
             style={{ display: "flex", flexDirection: "column", gap: 12 }}
           >
             <div>
-              <label className="field-label">Current Password</label>
+              <label
+                className="field-label"
+                style={curPwdError ? { color: "#dc2626" } : undefined}
+              >
+                Current Password
+              </label>
               <input
                 type="password"
                 required
                 className="input-control"
+                aria-invalid={Boolean(curPwdError)}
+                style={curPwdError ? ERROR_INPUT_STYLE : undefined}
                 value={curPwd}
-                onChange={(e) => setCurPwd(e.target.value)}
+                onChange={(e) => {
+                  setCurPwd(e.target.value);
+                  if (curPwdError) setCurPwdError("");
+                }}
               />
+              {curPwdError && (
+                <p style={{ color: "#dc2626", fontSize: 12, marginTop: 5, fontWeight: 500 }}>
+                  {curPwdError}
+                </p>
+              )}
             </div>
+
             <div>
-              <label className="field-label">New Password</label>
+              <label
+                className="field-label"
+                style={newPwdError ? { color: "#dc2626" } : undefined}
+              >
+                New Password
+              </label>
               <input
                 type="password"
                 required
                 className="input-control"
+                aria-invalid={Boolean(newPwdError)}
+                style={newPwdError ? ERROR_INPUT_STYLE : undefined}
                 value={newPwd}
-                onChange={(e) => setNewPwd(e.target.value)}
+                onChange={(e) => {
+                  setNewPwd(e.target.value);
+                  if (newPwdError) setNewPwdError("");
+                }}
               />
+              {newPwdError && (
+                <p style={{ color: "#dc2626", fontSize: 12, marginTop: 5, fontWeight: 500 }}>
+                  {newPwdError}
+                </p>
+              )}
             </div>
+
             <button type="submit" disabled={savingPwd} className="btn-primary">
               {savingPwd ? "Updating..." : "Update Password"}
             </button>

@@ -74,10 +74,14 @@ export default function AdminUserDetailPage() {
   }
 
   const pill = (s) => {
-    if (s === "approved" || s === "confirmed" || s === "active" || s === "resolved") {
+    const low = String(s || "").trim().toLowerCase();
+    if (low === "approved" || low === "confirmed" || low === "active" || low === "resolved") {
       return "status-pill status-confirmed";
     }
-    if (s === "rejected" || s === "suspended" || s === "reverification_required") {
+    if (low === "contacted" || low === "in progress") {
+      return "status-pill status-contacted";
+    }
+    if (low === "rejected" || low === "suspended" || low === "reverification_required") {
       return "status-pill status-rejected";
     }
     return "status-pill status-pending";

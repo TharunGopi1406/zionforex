@@ -153,6 +153,22 @@ router.put("/charges", protect, authorize("admin"), async (req, res) => {
 });
 
 // --- SUPPORT TICKETS ---
+async function generateTicketNumber() {
+  const year = new Date().getFullYear();
+  const prefix = `TKT-${year}-`;
+  const existing = await SupportTicket.find(
+    { ticket_number: { $regex: `^TKT-\\d{4}-\\d+$` } },
+    { ticket_number: 1 }
+  ).lean();
+
+  let maxNum = 300;
+  for (const t of existing) {
+    const num = parseInt(String(t.ticket_number).split("-").pop(), 10);
+    if (Number.isFinite(num) && num > maxNum) maxNum = num;
+  }
+  return `${prefix}${maxNum + 1}`;
+}
+
 router.get("/tickets", protect, async (req, res) => {
   try {
     const filter = req.user.role === "customer" ? { user_id: req.user._id } : {};
@@ -165,13 +181,37 @@ router.get("/tickets", protect, async (req, res) => {
 
 router.post("/tickets", protect, async (req, res) => {
   try {
-    const count = await SupportTicket.countDocuments();
+    const subject = String(req.body.subject || "").trim();
+    const description = String(req.body.description || "").trim();
+    const category = String(req.body.category || "Enquiry").trim();
+    const priority = ["Normal", "High", "Urgent"].includes(req.body.priority)
+      ? req.body.priority
+      : "Normal";
+
+    if (!subject || !description) {
+      return res.status(400).json({ message: "Subject and details are required." });
+    }
+
+    const ticket_number = await generateTicketNumber();
     const ticket = await SupportTicket.create({
-      ...req.body,
-      ticket_number: `TKT-2026-${301 + count}`,
+      ticket_number,
       user_id: req.user._id,
       customer_name: req.user.full_name,
+      subject,
+      category,
+      description,
+      priority,
+      status: "Open",
+      reply: "Awaiting support desk response.",
     });
+
+    await AuditLog.create({
+      actor: `${req.user.full_name} (${req.user.role})`,
+      event_type: "TICKET_CREATED",
+      detail: `${ticket.ticket_number}: ${ticket.subject}`,
+      ip: getClientIp(req),
+    });
+
     res.status(201).json(ticket);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -180,13 +220,39 @@ router.post("/tickets", protect, async (req, res) => {
 
 router.patch("/tickets/:id", protect, authorize("employee", "admin"), async (req, res) => {
   try {
-    const updated = await SupportTicket.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: "Invalid ticket ID." });
+    }
+
+    const updates = {};
+    if (req.body.status !== undefined) {
+      if (!["Open", "In Progress", "Resolved"].includes(req.body.status)) {
+        return res.status(400).json({ message: "Invalid ticket status." });
+      }
+      updates.status = req.body.status;
+    }
+    if (req.body.priority !== undefined) {
+      if (!["Normal", "High", "Urgent"].includes(req.body.priority)) {
+        return res.status(400).json({ message: "Invalid ticket priority." });
+      }
+      updates.priority = req.body.priority;
+    }
+    if (req.body.reply !== undefined) {
+      const cleanReply = String(req.body.reply).trim();
+      if (cleanReply) updates.reply = cleanReply;
+    }
+
+    const updated = await SupportTicket.findByIdAndUpdate(
+      req.params.id,
+      updates,
+      { new: true }
+    );
     if (!updated) return res.status(404).json({ message: "Ticket not found" });
 
     await AuditLog.create({
       actor: `${req.user.full_name} (${req.user.role})`,
       event_type: "TICKET_UPDATED",
-      detail: `${updated.ticket_number} updated`,
+      detail: `${updated.ticket_number} marked ${updated.status}`,
       ip: getClientIp(req),
     });
 
